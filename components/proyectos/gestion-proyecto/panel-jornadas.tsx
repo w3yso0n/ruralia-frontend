@@ -31,6 +31,17 @@ import { FormularioEditarJornada } from "@/components/proyectos/gestion-proyecto
 import { EvidenciasJornada } from "@/components/proyectos/gestion-proyecto/evidencias-jornada";
 import { ResultadosJornada } from "@/components/proyectos/gestion-proyecto/resultados-jornada";
 import {
+  BarraFiltrosJornadas,
+  FILTROS_JORNADAS_VACIOS,
+  hayFiltrosActivos,
+  useJornadasFiltradas,
+  type FiltrosJornadas,
+} from "@/components/proyectos/gestion-proyecto/filtros-jornadas";
+import {
+  ProgresoDescargaZip,
+  useDescargaZip,
+} from "@/components/proyectos/gestion-proyecto/progreso-descarga-zip";
+import {
   actualizarJornada,
   cancelarJornada,
   crearJornada,
@@ -146,7 +157,25 @@ export function PanelJornadas({
   const [pestanaDetalle, setPestanaDetalle] = useState<"respuestas" | "ficha">(
     "respuestas",
   );
-  const { puedeAlguno } = usePermisos();
+  const { puede, puedeAlguno } = usePermisos();
+  const [filtros, setFiltros] = useState<FiltrosJornadas>(
+    FILTROS_JORNADAS_VACIOS,
+  );
+  const jornadasFiltradas = useJornadasFiltradas(jornadas, plan, filtros);
+  const zip = useDescargaZip(token, proyectoId);
+  // El backend exige el mismo permiso para el ZIP del expediente.
+  const puedeDescargar = puede("documentos_externos.ver");
+
+  async function descargarFiltradas() {
+    setError(null);
+    try {
+      await zip.descargar({ jornadaIds: jornadasFiltradas.map((j) => j.id) });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo descargar el ZIP",
+      );
+    }
+  }
   // Quien arma formularios o corrige respuestas puede revisar qué llega de la ficha.
   const verDatosFicha = puedeAlguno(
     "formularios.editar",
@@ -433,14 +462,43 @@ export function PanelJornadas({
           />
         </section>
       ) : (
+        <>
+        {jornadas.length ? (
+          <BarraFiltrosJornadas
+            filtros={filtros}
+            onCambiar={setFiltros}
+            plan={plan}
+            proyecto={proyecto}
+            total={jornadas.length}
+            visibles={jornadasFiltradas.length}
+            puedeDescargar={puedeDescargar}
+            descargando={zip.activo}
+            onDescargar={() => void descargarFiltradas()}
+          />
+        ) : null}
         <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
           <aside className="rounded-2xl border border-ruralia-teal-border bg-white p-4">
             <h3 className="mb-3 font-semibold text-zinc-900">Jornadas</h3>
-            <ArbolJornadas
-              jornadas={jornadas}
-              jornadaSeleccionadaId={jornadaSeleccionadaId}
-              onSeleccionarJornada={seleccionarJornada}
-            />
+            {jornadas.length && !jornadasFiltradas.length ? (
+              <div className="rounded-xl bg-zinc-50 p-3 text-sm text-zinc-600">
+                Ninguna jornada coincide con los filtros.
+                {hayFiltrosActivos(filtros) ? (
+                  <button
+                    type="button"
+                    onClick={() => setFiltros(FILTROS_JORNADAS_VACIOS)}
+                    className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
+                  >
+                    Limpiar filtros
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <ArbolJornadas
+                jornadas={jornadasFiltradas}
+                jornadaSeleccionadaId={jornadaSeleccionadaId}
+                onSeleccionarJornada={seleccionarJornada}
+              />
+            )}
           </aside>
 
           <section className="rounded-2xl border border-ruralia-teal-border bg-white p-6">
@@ -799,7 +857,14 @@ export function PanelJornadas({
             )}
           </section>
         </div>
+        </>
       )}
+      <ProgresoDescargaZip
+        activo={zip.activo}
+        progreso={zip.progreso}
+        inicio={zip.inicio}
+        onCancelar={zip.cancelar}
+      />
     </div>
   );
 }

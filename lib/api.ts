@@ -2655,6 +2655,16 @@ export async function obtenerExpedienteProyecto(
   return fetchConAuth(`/proyectos/${proyectoId}/expediente`, token);
 }
 
+export interface ProgresoDescargaZip {
+  /** Bytes ya recibidos del servidor. */
+  recibidos: number;
+  /** Tamaño aproximado del ZIP (suma de los archivos), si el servidor lo informa. */
+  estimados: number | null;
+  /** Archivos y jornadas que lleva el ZIP, si el servidor lo informa. */
+  archivos: number | null;
+  jornadas: number | null;
+}
+
 export async function descargarExpedienteZip(
   token: string,
   proyectoId: string,
@@ -2664,7 +2674,13 @@ export async function descargarExpedienteZip(
     procesoId?: string;
     agenteId?: string;
     incluirExternos?: boolean;
+    /** Descargar exactamente estas jornadas (las filtradas en la pantalla de jornadas). */
+    jornadaIds?: string[];
   },
+  opciones: {
+    onProgreso?: (progreso: ProgresoDescargaZip) => void;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<{ blob: Blob; nombre: string }> {
   const respuesta = await fetchConToken(token, 
     `${API_URL}/proyectos/${proyectoId}/expediente/descarga`,
@@ -2675,6 +2691,7 @@ export async function descargarExpedienteZip(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(filtros),
+      signal: opciones.signal,
     },
   );
   if (!respuesta.ok) {
@@ -2690,11 +2707,35 @@ export async function descargarExpedienteZip(
     throw new Error(mensaje);
   }
   const disposition = respuesta.headers.get("Content-Disposition") ?? "";
-  const coincidencia = disposition.match(/filename="([^"]+)"/);
-  return {
-    blob: await respuesta.blob(),
-    nombre: coincidencia?.[1] || "expediente.zip",
+  const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const simple = disposition.match(/filename="([^"]+)"/);
+  const nombre =
+    (utf8?.[1] ? decodeURIComponent(utf8[1]) : simple?.[1]) || "expediente.zip";
+
+  const numero = (cabecera: string) => {
+    const valor = Number(respuesta.headers.get(cabecera));
+    return Number.isFinite(valor) && valor > 0 ? valor : null;
   };
+  const estimados = numero("X-Expediente-Bytes");
+  const archivos = numero("X-Expediente-Archivos");
+  const jornadas = numero("X-Expediente-Jornadas");
+
+  if (!respuesta.body) {
+    return { blob: await respuesta.blob(), nombre };
+  }
+
+  const lector = respuesta.body.getReader();
+  const partes: Uint8Array<ArrayBuffer>[] = [];
+  let recibidos = 0;
+  opciones.onProgreso?.({ recibidos, estimados, archivos, jornadas });
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    partes.push(value);
+    recibidos += value.byteLength;
+    opciones.onProgreso?.({ recibidos, estimados, archivos, jornadas });
+  }
+  return { blob: new Blob(partes, { type: "application/zip" }), nombre };
 }
 
 /** Datos del beneficiario con los que se puede llenar una pregunta en el editor. */

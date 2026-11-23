@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FolderKanban, Settings2 } from "lucide-react";
+import { AccesoJornadas } from "@/components/dashboard/acceso-jornadas";
 import { FiltroDashboardProvider } from "@/components/dashboard/filtro-dashboard-context";
 import {
   ICONO_WIDGET,
@@ -284,6 +285,9 @@ function DashboardInicioCompleto() {
             icono={FolderKanban}
           />
         </div>
+        {puede("jornadas.ver") ? (
+          <AccesoJornadas proyectoId={proyectoId} proyectos={proyectos} />
+        ) : null}
         <button
           type="button"
           onClick={() => void descargarPdf()}

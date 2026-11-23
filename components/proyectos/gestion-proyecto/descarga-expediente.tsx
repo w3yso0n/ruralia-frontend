@@ -8,7 +8,10 @@ import {
   OpcionDesplegable,
   SelectorDesplegable,
 } from "@/components/ui/selector-desplegable";
-import { descargarExpedienteZip } from "@/lib/api";
+import {
+  ProgresoDescargaZip,
+  useDescargaZip,
+} from "@/components/proyectos/gestion-proyecto/progreso-descarga-zip";
 import type { PlanProyecto, Proyecto } from "@/lib/types";
 
 interface Props {
@@ -29,7 +32,8 @@ export function DescargaExpediente({ token, proyecto, plan }: Props) {
   const [agenteId, setAgenteId] = useState("");
   const [externos, setExternos] = useState<"incluir" | "omitir">("incluir");
   const [error, setError] = useState<string | null>(null);
-  const [descargando, setDescargando] = useState(false);
+  const zip = useDescargaZip(token, proyecto.id);
+  const descargando = zip.activo;
 
   const opcionesProceso = useMemo(() => procesosDelPlan(plan), [plan]);
   const opcionesAgente: OpcionDesplegable[] = (proyecto.personal ?? []).map(
@@ -70,29 +74,18 @@ export function DescargaExpediente({ token, proyecto, plan }: Props) {
   }
 
   async function descargar() {
-    setDescargando(true);
     setError(null);
     try {
-      const { blob, nombre } = await descargarExpedienteZip(token, proyecto.id, {
+      const guardado = await zip.descargar({
         desde: alcance === "fechas" ? desde : undefined,
         hasta: alcance === "fechas" ? hasta : undefined,
         procesoId: procesos === "uno" ? procesoId : undefined,
         agenteId: agentes === "uno" ? agenteId : undefined,
         incluirExternos: externos === "incluir",
       });
-      const url = URL.createObjectURL(blob);
-      const enlace = document.createElement("a");
-      enlace.href = url;
-      enlace.download = nombre;
-      document.body.appendChild(enlace);
-      enlace.click();
-      enlace.remove();
-      URL.revokeObjectURL(url);
-      cerrar();
+      if (guardado) cerrar();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo descargar el expediente");
-    } finally {
-      setDescargando(false);
     }
   }
 
@@ -273,6 +266,12 @@ export function DescargaExpediente({ token, proyecto, plan }: Props) {
           </div>
         </div>
       ) : null}
+      <ProgresoDescargaZip
+        activo={zip.activo}
+        progreso={zip.progreso}
+        inicio={zip.inicio}
+        onCancelar={zip.cancelar}
+      />
     </>
   );
 }
