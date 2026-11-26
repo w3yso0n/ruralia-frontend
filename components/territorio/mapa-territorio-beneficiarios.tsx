@@ -74,8 +74,11 @@ const ETIQUETA_ESTADO_PROYECTO: Record<EstadoProyecto, string> = {
 };
 const COLOR_REVISION = "#d97706";
 const MAX_LISTA = 100;
-/** Precisión de GPS (metros) a partir de la cual la ubicación se marca dudosa. */
-const PRECISION_GPS_DUDOSA_M = 100;
+/**
+ * Precisión de GPS (metros) a partir de la cual la ubicación se marca dudosa.
+ * Igual a la tolerancia máxima de la app de campo: más allá es precisión baja.
+ */
+const PRECISION_GPS_DUDOSA_M = 50;
 
 /** Por qué una ubicación original no se pudo leer (solo orienta a quien revisa). */
 function motivoIlegible(latitud: string | null, longitud: string | null): string {

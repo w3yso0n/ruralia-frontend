@@ -146,22 +146,50 @@ function esUrlHttp(valor: string): boolean {
   return /^https?:\/\//i.test(valor) || valor.startsWith("/");
 }
 
+type CalidadGps = "PRECISA" | "EN_RANGO" | "BAJA";
+
+/** Mismos umbrales que la app de campo (±10 m objetivo, ±50 m máximo). */
+const PRECISION_GPS_OBJETIVO_M = 10;
+const PRECISION_GPS_MAXIMA_M = 50;
+
+const TEXTO_CALIDAD_GPS: Record<CalidadGps, string> = {
+  PRECISA: "Precisión alta",
+  EN_RANGO: "Dentro del rango",
+  BAJA: "Precisión baja",
+};
+
+function calidadGps(precisionMetros: number | undefined, origen: unknown): CalidadGps {
+  if ((origen ?? "GPS") !== "GPS" || precisionMetros == null) return "BAJA";
+  if (precisionMetros <= PRECISION_GPS_OBJETIVO_M) return "PRECISA";
+  if (precisionMetros <= PRECISION_GPS_MAXIMA_M) return "EN_RANGO";
+  return "BAJA";
+}
+
 function leerUbicacion(valor: unknown): {
   latitud: number;
   longitud: number;
   precisionMetros?: number;
   capturadoEn?: string;
+  calidad: CalidadGps;
+  esRespaldo: boolean;
 } | null {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
   const u = valor as Record<string, unknown>;
   if (typeof u.latitud !== "number" || typeof u.longitud !== "number") return null;
   if (!Number.isFinite(u.latitud) || !Number.isFinite(u.longitud)) return null;
+  const precisionMetros =
+    typeof u.precisionMetros === "number" ? u.precisionMetros : undefined;
+  const calidad =
+    u.calidad === "PRECISA" || u.calidad === "EN_RANGO" || u.calidad === "BAJA"
+      ? u.calidad
+      : calidadGps(precisionMetros, u.origen);
   return {
     latitud: u.latitud,
     longitud: u.longitud,
-    precisionMetros:
-      typeof u.precisionMetros === "number" ? u.precisionMetros : undefined,
+    precisionMetros,
     capturadoEn: typeof u.capturadoEn === "string" ? u.capturadoEn : undefined,
+    calidad,
+    esRespaldo: u.origen === "ULTIMA_CONOCIDA" || u.origen === "ULTIMA_REGISTRADA",
   };
 }
 
@@ -426,10 +454,26 @@ function CampoFormularioVista({
         <p className="text-xs font-medium text-zinc-500">{etiqueta}</p>
         {ubicacion ? (
           <div className="mt-2 space-y-1 text-sm text-zinc-900">
-            <p className="flex items-center gap-2 font-medium">
+            <p className="flex flex-wrap items-center gap-2 font-medium">
               <MapPin className="h-4 w-4 shrink-0 text-ruralia-teal" />
               Ubicación registrada
+              <span
+                className={
+                  ubicacion.calidad === "BAJA"
+                    ? "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800"
+                    : "rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-xs font-semibold text-ruralia-teal-text"
+                }
+              >
+                {TEXTO_CALIDAD_GPS[ubicacion.calidad]}
+              </span>
             </p>
+            {ubicacion.calidad === "BAJA" ? (
+              <p className="text-xs text-amber-800">
+                {ubicacion.esRespaldo
+                  ? "No se logró la precisión en campo: se guardó la última ubicación disponible del dispositivo."
+                  : `No se logró una precisión de ±${PRECISION_GPS_MAXIMA_M} m en campo. Revisa el punto.`}
+              </p>
+            ) : null}
             {ubicacion.capturadoEn ? (
               <p className="text-xs text-zinc-500">
                 {new Date(ubicacion.capturadoEn).toLocaleString("es-CO", {
