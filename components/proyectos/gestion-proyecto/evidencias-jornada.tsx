@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileText, Image as ImageIcon } from "lucide-react";
+import { FileText, Image as ImageIcon, ImageOff } from "lucide-react";
 import { obtenerJornada } from "@/lib/api";
 import type { EvidenciaJornada } from "@/lib/types";
 
@@ -39,6 +39,8 @@ export function EvidenciasJornada({ token, jornadaId }: EvidenciasJornadaProps) 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [evidencias, setEvidencias] = useState<EvidenciaJornada[]>([]);
+  // Imágenes cuyo archivo no se pudo cargar (por ejemplo, perdido en el servidor).
+  const [noDisponibles, setNoDisponibles] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelado = false;
@@ -108,13 +110,21 @@ export function EvidenciasJornada({ token, jornadaId }: EvidenciasJornadaProps) 
                 key={evidencia.id}
                 className="overflow-hidden rounded-2xl border border-ruralia-teal-border bg-white"
               >
-                {imagen && publica ? (
+                {imagen && publica && noDisponibles.has(evidencia.id) ? (
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 bg-zinc-50 text-zinc-400">
+                    <ImageOff className="h-6 w-6" />
+                    <span className="text-xs">Archivo no disponible</span>
+                  </div>
+                ) : imagen && publica ? (
                   <a href={publica} target="_blank" rel="noreferrer" className="block bg-zinc-50">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={publica}
                       alt={evidencia.nombreArchivo}
                       className="max-h-56 w-full object-contain"
+                      onError={() =>
+                        setNoDisponibles((previo) => new Set(previo).add(evidencia.id))
+                      }
                     />
                   </a>
                 ) : null}

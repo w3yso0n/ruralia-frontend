@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   Download,
   Eye,
+  ImageOff,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
@@ -723,6 +724,15 @@ function VistaAdjunto({
   nombre: string;
 }) {
   const publica = urlPublica(url);
+  const [noDisponible, setNoDisponible] = useState(false);
+  if (esImagen(url, mime) && noDisponible) {
+    return (
+      <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border border-ruralia-teal-border bg-zinc-50 text-zinc-400">
+        <ImageOff className="h-6 w-6" />
+        <span className="text-xs">Archivo no disponible</span>
+      </div>
+    );
+  }
   if (esImagen(url, mime)) {
     return (
       <a href={publica} target="_blank" rel="noreferrer" className="block">
@@ -730,6 +740,7 @@ function VistaAdjunto({
           src={publica}
           alt={nombre}
           className="max-h-40 w-full rounded-xl border border-ruralia-teal-border bg-white object-contain"
+          onError={() => setNoDisponible(true)}
         />
       </a>
     );
