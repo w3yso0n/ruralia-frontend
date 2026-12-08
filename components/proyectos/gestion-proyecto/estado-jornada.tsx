@@ -3,6 +3,7 @@ import type {
   EstadoJornada,
   SituacionJornada,
 } from "@/lib/types";
+import { aFechaLocal } from "@/lib/fecha-dia";
 
 /**
  * Estado que ve el usuario: une estado operativo y revisión (misma regla que
@@ -100,7 +101,7 @@ export function formatearFechaJornada(
   fecha: string,
   formato: "corta" | "larga" = "corta",
 ): string {
-  return new Date(fecha).toLocaleDateString(
+  return aFechaLocal(fecha).toLocaleDateString(
     "es-CO",
     formato === "corta"
       ? { day: "numeric", month: "short", year: "numeric" }

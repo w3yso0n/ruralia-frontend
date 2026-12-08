@@ -11,6 +11,7 @@ import { Modal, Spinner } from "@/components/ui/modal";
 import { ResultadosJornada } from "@/components/proyectos/gestion-proyecto/resultados-jornada";
 import { obtenerJornada } from "@/lib/api";
 import type { EstadoFuncional, Jornada } from "@/lib/types";
+import { aFechaLocal } from "@/lib/fecha-dia";
 
 interface ModalDetalleJornadaRevisionProps {
   abierto: boolean;
@@ -130,7 +131,7 @@ export function ModalDetalleJornadaRevision({
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-zinc-600">
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-ruralia-teal-muted" />
-                {new Date(jornada.fecha).toLocaleDateString("es-CO", {
+                {aFechaLocal(jornada.fecha).toLocaleDateString("es-CO", {
                   weekday: "short",
                   year: "numeric",
                   month: "short",

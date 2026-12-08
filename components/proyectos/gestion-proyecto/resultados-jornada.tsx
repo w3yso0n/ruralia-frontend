@@ -33,6 +33,7 @@ import type {
   RespuestaFormularioDetalle,
   TipoCampoFormulario,
 } from "@/lib/types";
+import { aFechaLocal } from "@/lib/fecha-dia";
 
 interface ResultadosJornadaProps {
   token: string;
@@ -325,14 +326,14 @@ function CampoFormularioVista({
   if (tipo === "FECHA") {
     const valor =
       respuesta.valorFecha != null
-        ? new Date(respuesta.valorFecha).toLocaleDateString("es-CO", {
+        ? aFechaLocal(respuesta.valorFecha).toLocaleDateString("es-CO", {
             weekday: "long",
             year: "numeric",
             month: "long",
             day: "numeric",
           })
         : respuesta.valorTexto
-          ? new Date(respuesta.valorTexto).toLocaleDateString("es-CO", {
+          ? aFechaLocal(respuesta.valorTexto).toLocaleDateString("es-CO", {
               weekday: "long",
               year: "numeric",
               month: "long",

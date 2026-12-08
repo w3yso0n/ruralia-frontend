@@ -47,6 +47,7 @@ import {
 } from "@/lib/swal";
 import { textoBeneficiarios } from "@/lib/lineas-productivas";
 import { paresDatosAdicionales } from "@/lib/datos-adicionales";
+import { aFechaLocal } from "@/lib/fecha-dia";
 
 interface EquipoVinculosProps {
   token: string;
@@ -1043,7 +1044,7 @@ export function EquipoVinculos({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">
                           {j.nombre?.trim() ||
-                            new Date(j.fecha).toLocaleDateString("es-CO")}
+                            aFechaLocal(j.fecha).toLocaleDateString("es-CO")}
                         </span>
                         <span className="text-zinc-400">{j.estado}</span>
                         {j.esHeredada ? (

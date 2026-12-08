@@ -5,6 +5,7 @@ import { ArrowLeftRight, Check, GitCompareArrows } from "lucide-react";
 import { Modal, Spinner } from "@/components/ui/modal";
 import { compararVersionesDocumento } from "@/lib/api";
 import type { DocumentoJornada, DocumentoVersion } from "@/lib/types";
+import { aFechaLocal } from "@/lib/fecha-dia";
 
 type CampoDiff = {
   clave: string;
@@ -86,7 +87,7 @@ function formatearValorCampo(valor: unknown, tipo?: string): string {
       (tipo === "FECHA" || /^\d{4}-\d{2}-\d{2}/.test(valor)) &&
       !Number.isNaN(fecha)
     ) {
-      return new Date(valor).toLocaleDateString("es-CO", {
+      return aFechaLocal(valor).toLocaleDateString("es-CO", {
         year: "numeric",
         month: "long",
         day: "numeric",
