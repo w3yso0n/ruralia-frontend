@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CalendarDays, ChevronRight, ListFilter, Search } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronRight,
+  ListFilter,
+  Search,
+} from "lucide-react";
 import { Alerta, Spinner } from "@/components/ui/modal";
 import { SelectorDesplegable } from "@/components/ui/selector-desplegable";
 import {
@@ -37,6 +43,7 @@ const OPCIONES_TIPO_ACCION = [
   { id: "JORNADA_CREADA", nombre: "Jornada creada" },
   { id: "JORNADA_ESTADO_CAMBIADO", nombre: "Estado jornada" },
   { id: "JORNADA_CANCELADA", nombre: "Jornada cancelada" },
+  { id: "JORNADA_FECHA_CAMBIADA", nombre: "Fecha cambiada" },
   { id: "FORMULARIO_ENVIADO", nombre: "Formulario" },
   { id: "ACTIVIDAD_COMPLETADA", nombre: "Actividad" },
   { id: "SUBACTIVIDAD_COMPLETADA", nombre: "Subactividad" },
@@ -69,6 +76,8 @@ function etiquetaAccion(accion: string): string {
       return "Jornada creada";
     case "JORNADA_ESTADO_CAMBIADO":
       return "Estado jornada";
+    case "JORNADA_FECHA_CAMBIADA":
+      return "Fecha cambiada";
     case "JORNADA_CANCELADA":
       return "Jornada cancelada";
     case "FORMULARIO_ENVIADO":
@@ -304,9 +313,7 @@ export function PanelSeguimiento() {
       setAgentes(actoresRes);
       setProyectos(proyectosRes.datos);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Error al cargar opciones",
-      );
+      setError(err instanceof Error ? err.message : "Error al cargar opciones");
     } finally {
       setCargando(false);
     }
@@ -452,8 +459,7 @@ export function PanelSeguimiento() {
     resumen !== null &&
     resumen.totalEventos === 0;
 
-  const hayFiltros =
-    Boolean(filtroAccion || filtroActorId) || periodo !== "30";
+  const hayFiltros = Boolean(filtroAccion || filtroActorId) || periodo !== "30";
 
   function limpiarFiltros() {
     setFiltroAccion("");

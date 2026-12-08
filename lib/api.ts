@@ -1350,6 +1350,18 @@ export async function actualizarJornada(
   });
 }
 
+/** Solo administrador: mueve una jornada ya capturada a otra fecha. */
+export async function cambiarFechaJornada(
+  token: string,
+  id: string,
+  payload: { fecha: string; motivo: string },
+): Promise<Jornada> {
+  return fetchConAuth<Jornada>(`/jornadas/${id}/fecha`, token, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function cancelarJornada(
   token: string,
   id: string,

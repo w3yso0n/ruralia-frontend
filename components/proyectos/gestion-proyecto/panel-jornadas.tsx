@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
   Calendar,
+  CalendarClock,
   ClipboardList,
   FileText,
   Link2,
@@ -27,6 +28,7 @@ import {
   GrupoJornadas,
   type MiembroGrupoVista,
 } from "@/components/proyectos/gestion-proyecto/grupo-jornadas";
+import { ModalCambiarFecha } from "@/components/proyectos/gestion-proyecto/modal-cambiar-fecha";
 import { ControlAsistenciaJornada } from "@/components/proyectos/gestion-proyecto/control-asistencia-jornada";
 import { FormularioJornada } from "@/components/proyectos/gestion-proyecto/formulario-jornada";
 import { FormularioEditarJornada } from "@/components/proyectos/gestion-proyecto/formulario-editar-jornada";
@@ -170,6 +172,7 @@ export function PanelJornadas({
     totalJornadasProyecto === 0 && puedeGestionar && !jornadaIdQuery,
   );
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [cambiandoFecha, setCambiandoFecha] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [geocercas, setGeocercas] = useState<Geocerca[]>([]);
@@ -733,6 +736,35 @@ export function PanelJornadas({
                           "larga",
                         )}
                       </span>
+                      {jornadaSeleccionada.fechaOriginal ? (
+                        <span
+                          className="mt-0.5 block text-xs font-normal text-amber-800"
+                          title={
+                            jornadaSeleccionada.motivoCambioFecha
+                              ? `Motivo: ${jornadaSeleccionada.motivoCambioFecha}`
+                              : undefined
+                          }
+                        >
+                          Movida desde el{" "}
+                          {formatearFechaJornada(
+                            jornadaSeleccionada.fechaOriginal,
+                          )}
+                          {jornadaSeleccionada.fechaCambiadaPorNombre
+                            ? ` por ${jornadaSeleccionada.fechaCambiadaPorNombre}`
+                            : ""}
+                        </span>
+                      ) : null}
+                      {puede("jornadas.cambiar_fecha") &&
+                      jornadaSeleccionada.estado !== "CANCELADA" ? (
+                        <button
+                          type="button"
+                          onClick={() => setCambiandoFecha(true)}
+                          className="mt-1 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-semibold text-ruralia-teal-text hover:bg-ruralia-teal-soft"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5" />
+                          Cambiar fecha
+                        </button>
+                      ) : null}
                     </DatoJornada>
                     <DatoJornada
                       icono={MapPin}
@@ -987,6 +1019,23 @@ export function PanelJornadas({
           </div>
         </>
       )}
+      {cambiandoFecha && jornadaSeleccionada ? (
+        <ModalCambiarFecha
+          key={jornadaSeleccionada.id}
+          abierto
+          onCerrar={() => setCambiandoFecha(false)}
+          token={token}
+          jornada={jornadaSeleccionada}
+          fechaInicioProyecto={proyecto.fechaInicio}
+          fechaFinProyecto={proyecto.fechaFin}
+          onCambiada={async () => {
+            // Puede quedar fuera del periodo filtrado: sigue abierta en el
+            // detalle aunque ya no esté en la lista.
+            setJornadaFueraDeLista(null);
+            await actualizar();
+          }}
+        />
+      ) : null}
       <ProgresoDescargaZip
         activo={zip.activo}
         progreso={zip.progreso}

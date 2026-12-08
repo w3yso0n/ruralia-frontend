@@ -677,7 +677,13 @@ export interface EvidenciaJornada {
 
 export interface Jornada {
   id: string;
+  /** Fecha con la que cuenta en métricas y filtros (puede haberla movido un administrador). */
   fecha: string;
+  /** Fecha antes de que un administrador la cambiara; null si nunca se cambió. */
+  fechaOriginal?: string | null;
+  fechaCambiadaEn?: string | null;
+  fechaCambiadaPorNombre?: string | null;
+  motivoCambioFecha?: string | null;
   estado: EstadoJornada;
   estadoFuncional?: EstadoFuncional;
   requiereRevision?: boolean;

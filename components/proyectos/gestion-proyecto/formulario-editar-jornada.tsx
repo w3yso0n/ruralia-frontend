@@ -89,6 +89,10 @@ export function FormularioEditarJornada({
   const { token } = useAuth();
   const [nombre, setNombre] = useState(jornada.nombre ?? "");
   const [fecha, setFecha] = useState(fechaParaInput(jornada.fecha));
+  // Reprogramar solo mientras no haya trabajo de campo; después es un cambio
+  // excepcional del administrador (el backend también lo valida).
+  const fechaBloqueada =
+    jornada.estado !== "PLANIFICADA" || Boolean(jornada.fechaCambiadaEn);
   const [tipoLugar, setTipoLugar] = useState<TipoLugarJornada>(
     jornada.geocerca?.id
       ? "geocerca"
@@ -252,8 +256,14 @@ export function FormularioEditarJornada({
           onChange={setFecha}
           fechaInicioProyecto={fechaInicioProyecto}
           fechaFinProyecto={fechaFinProyecto}
-          disabled={enviando}
+          disabled={enviando || fechaBloqueada}
         />
+        {fechaBloqueada ? (
+          <p className="mt-1 text-xs text-zinc-500">
+            Ya tiene trabajo de campo registrado: la fecha solo la cambia un
+            administrador con &quot;Cambiar fecha&quot;.
+          </p>
+        ) : null}
       </div>
 
       <SelectorLugarJornada
