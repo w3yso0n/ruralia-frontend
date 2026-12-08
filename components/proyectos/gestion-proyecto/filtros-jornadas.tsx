@@ -24,8 +24,6 @@ import {
   type FiltrosApiJornadas,
 } from "@/lib/api";
 import type {
-  EstadoFuncional,
-  EstadoJornada,
   Jornada,
   PlanProyecto,
   Proyecto,
@@ -70,7 +68,8 @@ export const SITUACIONES: {
   {
     id: "APROBADA",
     etiqueta: "Aprobadas",
-    ayuda: "Aprobadas o subidas sin revisión. Cuentan para el avance de la meta",
+    ayuda:
+      "Aprobadas o subidas sin revisión. Cuentan para el avance de la meta",
     punto: "bg-ruralia-teal",
   },
   {
@@ -83,21 +82,7 @@ export const SITUACIONES: {
 
 const IDS_SITUACION = SITUACIONES.map((s) => s.id);
 
-export function situacionDeJornada(j: {
-  estado: EstadoJornada;
-  estadoFuncional?: EstadoFuncional;
-}): SituacionJornada {
-  if (j.estado === "CANCELADA") return "CANCELADA";
-  if (j.estadoFuncional === "APROBADO") return "APROBADA";
-  if (j.estadoFuncional === "EN_REVISION") return "EN_REVISION";
-  if (
-    j.estadoFuncional === "RECHAZADO" ||
-    j.estadoFuncional === "EN_CORRECCION"
-  )
-    return "EN_CORRECCION";
-  if (j.estado === "PLANIFICADA") return "PLANIFICADA";
-  return "EN_CURSO";
-}
+export { situacionDeJornada } from "@/components/proyectos/gestion-proyecto/estado-jornada";
 
 // ---------------------------------------------------------------------------
 // Filtros: valores, periodo y URL
@@ -124,8 +109,16 @@ function aIso(fecha: Date) {
 /** Primer y último día del mes actual desplazado `desplazamiento` meses. */
 function rangoMes(desplazamiento = 0) {
   const hoy = new Date();
-  const inicio = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento, 1);
-  const fin = new Date(hoy.getFullYear(), hoy.getMonth() + desplazamiento + 1, 0);
+  const inicio = new Date(
+    hoy.getFullYear(),
+    hoy.getMonth() + desplazamiento,
+    1,
+  );
+  const fin = new Date(
+    hoy.getFullYear(),
+    hoy.getMonth() + desplazamiento + 1,
+    0,
+  );
   return { desde: aIso(inicio), hasta: aIso(fin) };
 }
 
@@ -300,8 +293,7 @@ export function useJornadasServidor(
   }, [filtros.busqueda]);
 
   const filtrosApi = useMemo(
-    () =>
-      aFiltrosApi(proyectoId, { ...filtros, busqueda: busquedaDiferida }),
+    () => aFiltrosApi(proyectoId, { ...filtros, busqueda: busquedaDiferida }),
     // filtros.busqueda se aplica a través de busquedaDiferida.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -368,7 +360,9 @@ export function useJornadasServidor(
           pagina: 1,
           resumen: null,
           error:
-            err instanceof Error ? err.message : "No se pudieron cargar las jornadas",
+            err instanceof Error
+              ? err.message
+              : "No se pudieron cargar las jornadas",
         });
       });
     return () => {
@@ -395,7 +389,10 @@ export function useJornadasServidor(
         const ids = new Set(previo.items.map((j) => j.id));
         return {
           ...previo,
-          items: [...previo.items, ...pagina.datos.filter((j) => !ids.has(j.id))],
+          items: [
+            ...previo.items,
+            ...pagina.datos.filter((j) => !ids.has(j.id)),
+          ],
           total: pagina.total,
           pagina: previo.pagina + 1,
         };
@@ -426,6 +423,55 @@ export function useJornadasServidor(
 // ---------------------------------------------------------------------------
 // Barra de filtros
 // ---------------------------------------------------------------------------
+
+const MESES = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+
+function fechaCorta(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MESES[m - 1].slice(0, 3)} ${y}`;
+}
+
+/** Texto corto de qué se está viendo: "en diciembre de 2026", "del 1 dic al 15 dic". */
+function descripcionFiltro(
+  filtros: FiltrosJornadas,
+  periodoActivo: string | undefined,
+): string {
+  const soloPeriodo =
+    !filtros.busqueda &&
+    !filtros.actividadId &&
+    !filtros.subactividadId &&
+    !filtros.procesoId &&
+    !filtros.agenteId &&
+    filtros.situaciones.length === 0;
+  let periodo = "";
+  if (periodoActivo === "mes" || periodoActivo === "mes-anterior") {
+    const [y, m] = filtros.desde.split("-").map(Number);
+    periodo = `en ${MESES[m - 1]} de ${y}`;
+  } else if (periodoActivo === "30") {
+    periodo = "en los últimos 30 días";
+  } else if (filtros.desde && filtros.hasta) {
+    periodo = `del ${fechaCorta(filtros.desde)} al ${fechaCorta(filtros.hasta)}`;
+  } else if (filtros.desde) {
+    periodo = `desde el ${fechaCorta(filtros.desde)}`;
+  } else if (filtros.hasta) {
+    periodo = `hasta el ${fechaCorta(filtros.hasta)}`;
+  }
+  if (soloPeriodo) return periodo || "con estos filtros";
+  return periodo ? `${periodo}, con estos filtros` : "con estos filtros";
+}
 
 function Campo({
   etiqueta,
@@ -485,6 +531,7 @@ export function BarraFiltrosJornadas({
   proyecto,
   resumen,
   total,
+  totalProyecto,
   cargando,
   puedeDescargar,
   descargando,
@@ -497,6 +544,8 @@ export function BarraFiltrosJornadas({
   resumen: ResumenJornadas | null;
   /** Jornadas que cumplen todos los filtros. */
   total: number;
+  /** Jornadas del proyecto sin ningún filtro. */
+  totalProyecto: number;
   cargando: boolean;
   puedeDescargar: boolean;
   descargando: boolean;
@@ -517,7 +566,8 @@ export function BarraFiltrosJornadas({
     : nodos.subactividades;
   const procesos = nodos.procesos.filter(
     (p) =>
-      (!filtros.subactividadId || p.subactividadId === filtros.subactividadId) &&
+      (!filtros.subactividadId ||
+        p.subactividadId === filtros.subactividadId) &&
       (!filtros.actividadId || p.actividadId === filtros.actividadId),
   );
   const activos = hayFiltrosActivos(filtros);
@@ -574,6 +624,12 @@ export function BarraFiltrosJornadas({
             {cargando ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
             {total} {total === 1 ? "jornada" : "jornadas"}
           </span>
+          {activos && total !== totalProyecto ? (
+            <span className="text-xs text-zinc-500">
+              {descripcionFiltro(filtros, periodoActivo)} · {totalProyecto} en
+              todo el proyecto
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {activos ? (
@@ -590,7 +646,9 @@ export function BarraFiltrosJornadas({
             <button
               type="button"
               onClick={onDescargar}
-              disabled={descargando || cargando || total === 0 || fechasInvertidas}
+              disabled={
+                descargando || cargando || total === 0 || fechasInvertidas
+              }
               title={
                 total === 0
                   ? "No hay jornadas con estos filtros"

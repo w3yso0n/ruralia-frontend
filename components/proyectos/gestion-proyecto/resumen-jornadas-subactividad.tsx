@@ -17,6 +17,9 @@ import {
 import { obtenerResumenJornadas } from "@/lib/api";
 import type { ResumenJornadas, SituacionJornada } from "@/lib/types";
 
+const formatoNumero = new Intl.NumberFormat("es-CO");
+const numero = (n: number) => formatoNumero.format(n);
+
 /** "2026-12-07" -> "7 dic 2026" sin desfase de zona horaria. */
 function fechaCorta(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
@@ -37,9 +40,7 @@ function ayer() {
 
 /**
  * Tarjeta del Plan con el estado de las jornadas de una subactividad y acceso
- * directo a la pestaña Jornadas ya filtrada. Solo muestra lo que sirve para
- * decidir: cuántas hay en cada situación, qué está atrasado o esperando, y
- * cuándo es la próxima.
+ * directo a la pestaña Jornadas ya filtrada.
  */
 export function ResumenJornadasSubactividad({
   token,
@@ -52,40 +53,75 @@ export function ResumenJornadasSubactividad({
   actividadId: string;
   subactividadId: string;
 }) {
+  return (
+    <TarjetaResumenJornadas
+      token={token}
+      proyectoId={proyectoId}
+      actividadId={actividadId}
+      subactividadId={subactividadId}
+      titulo="Jornadas de esta subactividad"
+      mensajeVacio="Todavía no hay jornadas registradas en esta subactividad."
+    />
+  );
+}
+
+/**
+ * Estado de las jornadas (del proyecto o de una subactividad) con acceso a la
+ * pestaña Jornadas ya filtrada. Cada beneficiario de una jornada grupal cuenta
+ * como una jornada. Solo muestra lo que sirve para decidir: cuántas hay en
+ * cada estado, qué está atrasado o esperando, y cuándo es la próxima.
+ */
+export function TarjetaResumenJornadas({
+  token,
+  proyectoId,
+  actividadId = "",
+  subactividadId = "",
+  titulo,
+  mensajeVacio,
+}: {
+  token: string;
+  proyectoId: string;
+  actividadId?: string;
+  subactividadId?: string;
+  titulo: string;
+  mensajeVacio: string;
+}) {
+  const clave = `${proyectoId}|${subactividadId}`;
   const [resumen, setResumen] = useState<{
-    id: string;
+    clave: string;
     datos: ResumenJornadas | null;
   } | null>(null);
 
   useEffect(() => {
     let cancelado = false;
-    void obtenerResumenJornadas(token, { proyectoId, subactividadId })
+    void obtenerResumenJornadas(token, {
+      proyectoId,
+      subactividadId: subactividadId || undefined,
+    })
       .then((datos) => {
-        if (!cancelado) setResumen({ id: subactividadId, datos });
+        if (!cancelado) setResumen({ clave, datos });
       })
       .catch(() => {
-        if (!cancelado) setResumen({ id: subactividadId, datos: null });
+        if (!cancelado) setResumen({ clave, datos: null });
       });
     return () => {
       cancelado = true;
     };
-  }, [token, proyectoId, subactividadId]);
+  }, [token, proyectoId, subactividadId, clave]);
 
   const base = { actividadId, subactividadId };
   const url = (extra: Parameters<typeof urlJornadasFiltradas>[1] = {}) =>
     urlJornadasFiltradas(proyectoId, { ...base, ...extra });
   const urlSituacion = (s: SituacionJornada) => url({ situaciones: [s] });
 
-  const datos = resumen?.id === subactividadId ? resumen.datos : undefined;
+  const datos = resumen?.clave === clave ? resumen.datos : undefined;
 
   return (
     <section className="rounded-2xl border border-ruralia-teal-border bg-white p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ClipboardList className="h-4 w-4 text-ruralia-teal" />
-          <h3 className="font-semibold text-zinc-900">
-            Jornadas de esta subactividad
-          </h3>
+          <h3 className="font-semibold text-zinc-900">{titulo}</h3>
         </div>
         <Link
           href={url()}
@@ -107,9 +143,7 @@ export function ResumenJornadasSubactividad({
           No se pudo cargar el resumen de jornadas.
         </p>
       ) : datos.total === 0 && datos.porSituacion.CANCELADA === 0 ? (
-        <p className="text-sm text-zinc-500">
-          Todavía no hay jornadas registradas en esta subactividad.
-        </p>
+        <p className="text-sm text-zinc-500">{mensajeVacio}</p>
       ) : (
         <ContenidoResumen datos={datos} url={url} urlSituacion={urlSituacion} />
       )}
@@ -171,9 +205,11 @@ function ContenidoResumen({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
         <div>
-          <p className="text-2xl font-semibold text-zinc-900">{datos.total}</p>
+          <p className="text-2xl font-semibold tabular-nums text-zinc-900">
+            {numero(datos.total)}
+          </p>
           <p className="text-xs text-zinc-500">
-            jornadas
+            jornadas, una por beneficiario
             {datos.porSituacion.CANCELADA > 0
               ? ` (sin contar ${datos.porSituacion.CANCELADA} cancelada${datos.porSituacion.CANCELADA === 1 ? "" : "s"})`
               : ""}
@@ -184,7 +220,7 @@ function ContenidoResumen({
             {porcentajeAprobadas}%
           </p>
           <p className="text-xs text-zinc-500">
-            aprobadas ({aprobadas} de {datos.total})
+            aprobadas ({numero(aprobadas)} de {numero(datos.total)})
           </p>
         </div>
         <div>
@@ -222,8 +258,8 @@ function ContenidoResumen({
               >
                 <span className={`h-2 w-2 rounded-full ${s.punto}`} />
                 {s.etiqueta}
-                <span className="font-semibold text-zinc-900">
-                  {datos.porSituacion[s.id]}
+                <span className="font-semibold tabular-nums text-zinc-900">
+                  {numero(datos.porSituacion[s.id])}
                 </span>
               </Link>
             ))}

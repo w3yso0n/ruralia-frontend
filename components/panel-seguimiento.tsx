@@ -631,14 +631,17 @@ export function PanelSeguimiento() {
                     : "Sin actividad registrada"}
               </p>
             </div>
-            <div className="rounded-xl bg-ruralia-teal-soft px-4 py-3 text-right">
+            <div
+              className="rounded-xl bg-ruralia-teal-soft px-4 py-3 text-right"
+              title="Cada vez que alguien crea, envía, aprueba, rechaza o cambia algo suma un movimiento. No es el número de jornadas."
+            >
               <p className="text-2xl font-semibold tabular-nums text-zinc-900">
                 {cargandoResumen ? "…" : (resumen?.totalEventos ?? 0)}
               </p>
               <p className="text-xs font-medium text-ruralia-teal-text">
                 {(resumen?.totalEventos ?? 0) === 1
-                  ? "evento en total"
-                  : "eventos en total"}
+                  ? "movimiento registrado"
+                  : "movimientos registrados"}
               </p>
             </div>
           </div>
@@ -797,7 +800,7 @@ export function PanelSeguimiento() {
               }
               detalle={
                 modo === "proyecto" && (resumen?.totalEventos ?? 0) > 0
-                  ? `Este proyecto tiene ${resumen?.totalEventos} eventos en total. El recorte actual no incluye ninguno.`
+                  ? `Este proyecto tiene ${resumen?.totalEventos} movimientos registrados. En este periodo no hay ninguno.`
                   : periodo === "todo"
                     ? modo === "persona"
                       ? "Este agente aún no tiene actividad registrada."

@@ -7,6 +7,7 @@ import {
   ModalEquipoResumen,
   type FiltroEquipoResumen,
 } from "@/components/proyectos/gestion-proyecto/modal-equipo-resumen";
+import { TarjetaResumenJornadas } from "@/components/proyectos/gestion-proyecto/resumen-jornadas-subactividad";
 import { Alerta } from "@/components/ui/modal";
 import { obtenerResumenProyecto } from "@/lib/api";
 import type { ResumenProyecto as DatosResumen } from "@/lib/types";
@@ -151,7 +152,11 @@ export function ResumenProyecto({
         </TarjetaIndicador>
         <TarjetaIndicador etiqueta="Jornadas" valor={numero(datos.jornadas)}>
           <p className="mt-1 text-[13px] text-zinc-500">
-            {plural(datos.formularios, "formulario", "formularios")}
+            {plural(
+              datos.formularios,
+              "formulario llenado en campo",
+              "formularios llenados en campo",
+            )}
           </p>
         </TarjetaIndicador>
         <TarjetaIndicador
@@ -164,6 +169,14 @@ export function ResumenProyecto({
           </p>
         </TarjetaIndicador>
       </div>
+
+      <TarjetaResumenJornadas
+        key={version}
+        token={token}
+        proyectoId={proyectoId}
+        titulo="Jornadas por estado"
+        mensajeVacio="El proyecto todavía no tiene jornadas."
+      />
 
       <div className="flex flex-wrap items-stretch gap-4">
         <TarjetaEquipo

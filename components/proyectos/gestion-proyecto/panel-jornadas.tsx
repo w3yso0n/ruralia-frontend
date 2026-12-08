@@ -17,15 +17,16 @@ import {
 import { AutocompletadoJornadaVista } from "@/components/proyectos/gestion-proyecto/autocompletado-jornada";
 import { usePermisos } from "@/lib/use-permisos";
 import {
-  EstadoJornadaPill,
+  SituacionJornadaPill,
   formatearFechaJornada,
 } from "@/components/proyectos/gestion-proyecto/estado-jornada";
 import { nombreLugarJornada } from "@/components/proyectos/gestion-proyecto/selector-lugar-jornada";
 import { Alerta } from "@/components/ui/modal";
+import { ArbolJornadas } from "@/components/proyectos/gestion-proyecto/arbol-jornadas";
 import {
-  ArbolJornadas,
-  etiquetaJornadaDeGrupo,
-} from "@/components/proyectos/gestion-proyecto/arbol-jornadas";
+  GrupoJornadas,
+  type MiembroGrupoVista,
+} from "@/components/proyectos/gestion-proyecto/grupo-jornadas";
 import { ControlAsistenciaJornada } from "@/components/proyectos/gestion-proyecto/control-asistencia-jornada";
 import { FormularioJornada } from "@/components/proyectos/gestion-proyecto/formulario-jornada";
 import { FormularioEditarJornada } from "@/components/proyectos/gestion-proyecto/formulario-editar-jornada";
@@ -110,11 +111,6 @@ function DatoJornada({
   );
 }
 
-type MiembroGrupo = Pick<
-  Jornada,
-  "id" | "estado" | "tecnicoResponsable" | "beneficiarios" | "asociaciones"
->;
-
 /**
  * Jornadas del grupo de la seleccionada. La lista puede estar filtrada o
  * paginada, así que se parte de los hermanos que manda el backend y se usa la
@@ -123,7 +119,7 @@ type MiembroGrupo = Pick<
 function jornadasDelGrupo(
   jornadas: Jornada[],
   jornada: Jornada | undefined,
-): MiembroGrupo[] {
+): MiembroGrupoVista[] {
   if (!jornada?.grupoJornadaId) {
     return jornada ? [jornada] : [];
   }
@@ -134,9 +130,7 @@ function jornadasDelGrupo(
   );
   enLista.set(jornada.id, jornada);
   if (!jornada.grupo?.length) return [...enLista.values()];
-  return jornada.grupo.map(
-    (hermana) => enLista.get(hermana.id) ?? (hermana as MiembroGrupo),
-  );
+  return jornada.grupo.map((hermana) => enLista.get(hermana.id) ?? hermana);
 }
 
 function sumarEjecutadoMetaLocal(jornadas: Jornada[], metaId: string): number {
@@ -554,458 +548,443 @@ export function PanelJornadas({
         </section>
       ) : (
         <>
-        {totalJornadasProyecto > 0 ? (
-          <BarraFiltrosJornadas
-            filtros={filtros}
-            onCambiar={cambiarFiltros}
-            plan={plan}
-            proyecto={proyecto}
-            resumen={lista.resumen}
-            total={lista.total}
-            cargando={lista.cargando}
-            puedeDescargar={puedeDescargar}
-            descargando={zip.activo}
-            onDescargar={() => void descargarFiltradas()}
-          />
-        ) : null}
-        {lista.error ? <Alerta mensaje={lista.error} /> : null}
-        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-          <aside className="self-start rounded-2xl border border-ruralia-teal-border bg-white p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="font-semibold text-zinc-900">Jornadas</h3>
-              {!lista.cargando && lista.total > 0 ? (
-                <span className="text-xs text-zinc-500">
-                  {jornadas.length} de {lista.total}
-                </span>
-              ) : null}
-            </div>
-            {lista.cargando ? (
-              <div className="space-y-2" aria-busy="true">
-                {Array.from({ length: 4 }, (_, i) => (
-                  <div
-                    key={i}
-                    className="h-10 animate-pulse rounded-xl bg-zinc-100"
-                  />
-                ))}
-              </div>
-            ) : !jornadas.length ? (
-              <div className="rounded-xl bg-zinc-50 p-3 text-sm text-zinc-600">
-                {totalJornadasProyecto === 0
-                  ? "El proyecto todavía no tiene jornadas."
-                  : "Ninguna jornada coincide con los filtros."}
-                {totalJornadasProyecto > 0 && (filtros.desde || filtros.hasta) ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      cambiarFiltros({ ...filtros, desde: "", hasta: "" })
-                    }
-                    className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
-                  >
-                    Buscar en todo el periodo
-                  </button>
-                ) : null}
-                {hayFiltrosActivos(filtros) ? (
-                  <button
-                    type="button"
-                    onClick={() => cambiarFiltros(filtrosPorDefecto())}
-                    className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
-                  >
-                    Restablecer filtros
-                  </button>
+          {totalJornadasProyecto > 0 ? (
+            <BarraFiltrosJornadas
+              filtros={filtros}
+              onCambiar={cambiarFiltros}
+              plan={plan}
+              proyecto={proyecto}
+              resumen={lista.resumen}
+              total={lista.total}
+              totalProyecto={totalJornadasProyecto}
+              cargando={lista.cargando}
+              puedeDescargar={puedeDescargar}
+              descargando={zip.activo}
+              onDescargar={() => void descargarFiltradas()}
+            />
+          ) : null}
+          {lista.error ? <Alerta mensaje={lista.error} /> : null}
+          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+            <aside className="self-start rounded-2xl border border-ruralia-teal-border bg-white p-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="font-semibold text-zinc-900">Jornadas</h3>
+                {!lista.cargando && lista.total > 0 ? (
+                  <span className="text-xs text-zinc-500">
+                    {jornadas.length} de {lista.total}
+                  </span>
                 ) : null}
               </div>
-            ) : (
-              <>
-                <ArbolJornadas
-                  jornadas={jornadas}
-                  jornadaSeleccionadaId={idSeleccion}
-                  onSeleccionarJornada={seleccionarJornada}
-                />
-                <div
-                  ref={centinelaRef}
-                  className="mt-3 flex justify-center border-t border-zinc-100 pt-3"
-                >
-                  {lista.cargandoMas ? (
-                    <span className="inline-flex items-center gap-2 text-sm font-medium text-ruralia-teal-text">
-                      <Loader2 className="h-4 w-4 animate-spin text-ruralia-teal" />
-                      Cargando más jornadas...
-                    </span>
-                  ) : lista.hayMas ? (
+              {lista.cargando ? (
+                <div className="space-y-2" aria-busy="true">
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <div
+                      key={i}
+                      className="h-10 animate-pulse rounded-xl bg-zinc-100"
+                    />
+                  ))}
+                </div>
+              ) : !jornadas.length ? (
+                <div className="rounded-xl bg-zinc-50 p-3 text-sm text-zinc-600">
+                  {totalJornadasProyecto === 0
+                    ? "El proyecto todavía no tiene jornadas."
+                    : "Ninguna jornada coincide con los filtros."}
+                  {totalJornadasProyecto > 0 &&
+                  (filtros.desde || filtros.hasta) ? (
                     <button
                       type="button"
-                      onClick={() => void lista.cargarMas()}
-                      className="rounded-xl border border-ruralia-teal-border bg-white px-3 py-2 text-sm font-semibold text-ruralia-teal-text transition hover:bg-ruralia-teal-soft"
+                      onClick={() =>
+                        cambiarFiltros({ ...filtros, desde: "", hasta: "" })
+                      }
+                      className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
                     >
-                      Cargar más ({jornadas.length} de {lista.total})
+                      Buscar en todo el periodo
                     </button>
-                  ) : (
-                    <span className="text-xs text-zinc-500">
-                      {lista.total === 1
-                        ? "Esta es la única jornada"
-                        : `Son todas: ${lista.total} jornadas`}
-                    </span>
-                  )}
+                  ) : null}
+                  {hayFiltrosActivos(filtros) ? (
+                    <button
+                      type="button"
+                      onClick={() => cambiarFiltros(filtrosPorDefecto())}
+                      className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
+                    >
+                      Restablecer filtros
+                    </button>
+                  ) : null}
                 </div>
-              </>
-            )}
-          </aside>
-
-          <section className="rounded-2xl border border-ruralia-teal-border bg-white p-6">
-            {!jornadaSeleccionada ? (
-              <p className="text-zinc-500">
-                Selecciona una jornada del árbol o crea una nueva.
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-xl font-semibold text-zinc-900">
-                      {jornadaSeleccionada.nombre?.trim()
-                        ? jornadaSeleccionada.nombre
-                        : `Jornada del ${formatearFechaJornada(
-                            jornadaSeleccionada.fecha,
-                            "larga",
-                          )}`}
-                    </h3>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <EstadoJornadaPill estado={jornadaSeleccionada.estado} />
-                      {jornadaSeleccionada.requiereRevision !== false ? (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                          Requiere revisión
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
-                          Sin revisión
-                        </span>
-                      )}
-                      {jornadaSeleccionada.tipo === "GRUPAL" ? (
-                        <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
-                          Grupal · asistencia
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  {puedeGestionar ? (
-                    <div className="flex flex-wrap gap-2">
-                      {editandoId !== jornadaSeleccionada.id &&
-                      jornadaSeleccionada.estadoFuncional !== "EN_REVISION" &&
-                      jornadaSeleccionada.estadoFuncional !== "APROBADO" ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditandoId(jornadaSeleccionada.id)}
-                          className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50"
-                        >
-                          Editar
-                        </button>
-                      ) : null}
-                      {jornadaSeleccionada.estadoFuncional === "EN_REVISION" ||
-                      jornadaSeleccionada.estadoFuncional === "APROBADO" ? (
-                        <span className="self-center text-xs text-zinc-500">
-                          {jornadaSeleccionada.estadoFuncional === "APROBADO"
-                            ? "Completada: sin edición"
-                            : "En revisión: sin edición"}
-                        </span>
-                      ) : null}
-                      {jornadaSeleccionada.estado !== "CANCELADA" ? (
-                        <button
-                          type="button"
-                          onClick={() => void manejarCancelar()}
-                          className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-600 hover:text-white"
-                        >
-                          Cancelar jornada
-                        </button>
-                      ) : null}
+              ) : (
+                <>
+                  <ArbolJornadas
+                    jornadas={jornadas}
+                    jornadaSeleccionadaId={idSeleccion}
+                    onSeleccionarJornada={seleccionarJornada}
+                  />
+                  <div
+                    ref={centinelaRef}
+                    className="mt-3 flex justify-center border-t border-zinc-100 pt-3"
+                  >
+                    {lista.cargandoMas ? (
+                      <span className="inline-flex items-center gap-2 text-sm font-medium text-ruralia-teal-text">
+                        <Loader2 className="h-4 w-4 animate-spin text-ruralia-teal" />
+                        Cargando más jornadas...
+                      </span>
+                    ) : lista.hayMas ? (
                       <button
                         type="button"
-                        onClick={() => void manejarEliminar()}
-                        className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-700"
+                        onClick={() => void lista.cargarMas()}
+                        className="rounded-xl border border-ruralia-teal-border bg-white px-3 py-2 text-sm font-semibold text-ruralia-teal-text transition hover:bg-ruralia-teal-soft"
                       >
-                        Eliminar
+                        Cargar más ({jornadas.length} de {lista.total})
                       </button>
-                    </div>
-                  ) : null}
-                </div>
+                    ) : (
+                      <span className="text-xs text-zinc-500">
+                        {lista.total === 1
+                          ? "Esta es la única jornada"
+                          : `Son todas: ${lista.total} jornadas`}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+            </aside>
 
-                <dl className="mt-5 grid gap-x-6 gap-y-4 rounded-xl border border-ruralia-teal-border bg-ruralia-teal-soft/30 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                  <DatoJornada icono={Calendar} etiqueta="Fecha">
-                    <span className="first-letter:uppercase">
-                      {formatearFechaJornada(
-                        jornadaSeleccionada.fecha,
-                        "larga",
-                      )}
-                    </span>
-                  </DatoJornada>
-                  <DatoJornada
-                    icono={MapPin}
-                    etiqueta={
-                      jornadaSeleccionada.geocerca
-                        ? "Geocerca"
-                        : jornadaSeleccionada.vereda
-                          ? "Vereda"
-                          : "Municipio"
-                    }
-                  >
-                    {nombreLugarJornada(jornadaSeleccionada)}
-                  </DatoJornada>
-                  <DatoJornada icono={UserRound} etiqueta="Agente de campo">
-                    {jornadaSeleccionada.tecnicoResponsable?.nombre ??
-                      "Sin asignar"}
-                  </DatoJornada>
-                  {jornadaSeleccionada.beneficiarios?.length ? (
+            <section className="rounded-2xl border border-ruralia-teal-border bg-white p-6">
+              {!jornadaSeleccionada ? (
+                <p className="text-zinc-500">
+                  Selecciona una jornada del árbol o crea una nueva.
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-xl font-semibold text-zinc-900">
+                        {jornadaSeleccionada.nombre?.trim()
+                          ? jornadaSeleccionada.nombre
+                          : `Jornada del ${formatearFechaJornada(
+                              jornadaSeleccionada.fecha,
+                              "larga",
+                            )}`}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <SituacionJornadaPill jornada={jornadaSeleccionada} />
+                        {jornadaSeleccionada.requiereRevision !== false ? (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                            Requiere revisión
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
+                            Sin revisión
+                          </span>
+                        )}
+                        {jornadaSeleccionada.tipo === "GRUPAL" ? (
+                          <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
+                            Grupal · asistencia
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    {puedeGestionar ? (
+                      <div className="flex flex-wrap gap-2">
+                        {editandoId !== jornadaSeleccionada.id &&
+                        jornadaSeleccionada.estadoFuncional !== "EN_REVISION" &&
+                        jornadaSeleccionada.estadoFuncional !== "APROBADO" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditandoId(jornadaSeleccionada.id)
+                            }
+                            className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                          >
+                            Editar
+                          </button>
+                        ) : null}
+                        {jornadaSeleccionada.estadoFuncional ===
+                          "EN_REVISION" ||
+                        jornadaSeleccionada.estadoFuncional === "APROBADO" ? (
+                          <span className="self-center text-xs text-zinc-500">
+                            {jornadaSeleccionada.estadoFuncional === "APROBADO"
+                              ? "Completada: sin edición"
+                              : "En revisión: sin edición"}
+                          </span>
+                        ) : null}
+                        {jornadaSeleccionada.estado !== "CANCELADA" ? (
+                          <button
+                            type="button"
+                            onClick={() => void manejarCancelar()}
+                            className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-600 hover:text-white"
+                          >
+                            Cancelar jornada
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => void manejarEliminar()}
+                          className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-700"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <dl className="mt-5 grid gap-x-6 gap-y-4 rounded-xl border border-ruralia-teal-border bg-ruralia-teal-soft/30 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <DatoJornada icono={Calendar} etiqueta="Fecha">
+                      <span className="first-letter:uppercase">
+                        {formatearFechaJornada(
+                          jornadaSeleccionada.fecha,
+                          "larga",
+                        )}
+                      </span>
+                    </DatoJornada>
                     <DatoJornada
-                      icono={Users}
+                      icono={MapPin}
                       etiqueta={
-                        jornadaSeleccionada.beneficiarios.length > 1
-                          ? "Beneficiarios"
-                          : "Beneficiario"
+                        jornadaSeleccionada.geocerca
+                          ? "Geocerca"
+                          : jornadaSeleccionada.vereda
+                            ? "Vereda"
+                            : "Municipio"
                       }
                     >
-                      {jornadaSeleccionada.beneficiarios
-                        .map((b) => b.nombre)
-                        .join(", ")}
+                      {nombreLugarJornada(jornadaSeleccionada)}
                     </DatoJornada>
-                  ) : null}
-                  {jornadaSeleccionada.asociaciones?.length ? (
-                    <DatoJornada
-                      icono={Building2}
-                      etiqueta={etiquetaAsignacionOrganizacion(
-                        jornadaSeleccionada.asociaciones,
-                      )}
-                    >
-                      {jornadaSeleccionada.asociaciones
-                        .map((a) => etiquetaOrganizacion(a))
-                        .join(", ")}
+                    <DatoJornada icono={UserRound} etiqueta="Agente de campo">
+                      {jornadaSeleccionada.tecnicoResponsable?.nombre ??
+                        "Sin asignar"}
                     </DatoJornada>
-                  ) : null}
-                  {jornadaSeleccionada.plantillaFormulario?.nombre ? (
-                    <DatoJornada icono={FileText} etiqueta="Formulario">
-                      {jornadaSeleccionada.plantillaFormulario.nombre}
-                    </DatoJornada>
-                  ) : null}
-                </dl>
-
-                {grupoActivo.length > 1 ? (
-                  <div className="mt-4">
-                    <p className="text-xs font-medium text-zinc-500">
-                      Grupo de {grupoActivo.length} jornadas con la misma
-                      información
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {grupoActivo.map((hermana) => {
-                        const activa = hermana.id === jornadaSeleccionada.id;
-                        return (
-                          <button
-                            key={hermana.id}
-                            type="button"
-                            onClick={() => seleccionarJornada(hermana.id)}
-                            className={`inline-flex items-center gap-2 rounded-full border py-1 pl-3 pr-1 text-xs font-semibold transition ${
-                              activa
-                                ? "border-ruralia-teal bg-ruralia-teal text-white"
-                                : "border-zinc-200 bg-white text-zinc-700 hover:border-ruralia-teal-border hover:bg-ruralia-teal-soft/50"
-                            }`}
-                          >
-                            {etiquetaJornadaDeGrupo(hermana, "Agente")}
-                            <EstadoJornadaPill
-                              estado={hermana.estado}
-                              sobreTeal={activa}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-
-                {editandoId === jornadaSeleccionada.id &&
-                puedeGestionar &&
-                jornadaSeleccionada.estadoFuncional !== "EN_REVISION" &&
-                jornadaSeleccionada.estadoFuncional !== "APROBADO" ? (
-                  <FormularioEditarJornada
-                    key={jornadaSeleccionada.id}
-                    jornada={jornadaSeleccionada}
-                    municipios={proyecto.municipios ?? []}
-                    veredas={proyecto.veredas ?? []}
-                    geocercas={geocercas}
-                    actividadesPlan={plan?.actividades ?? []}
-                    buscarBeneficiarios={buscarBeneficiarios}
-                    hayBeneficiarios={hayBeneficiarios}
-                    asociaciones={opcionesAsociaciones}
-                    fechaInicioProyecto={proyecto.fechaInicio}
-                    fechaFinProyecto={proyecto.fechaFin}
-                    enviando={enviando}
-                    tamanoGrupo={grupoActivo.length}
-                    onSubmit={(datos) =>
-                      manejarEditarJornada(jornadaSeleccionada.id, datos)
-                    }
-                    onCancelar={() => setEditandoId(null)}
-                  />
-                ) : (
-                  <>
-                    {jornadaSeleccionada.observaciones ? (
-                      <p className="mt-4 rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">
-                        {jornadaSeleccionada.observaciones}
-                      </p>
+                    {jornadaSeleccionada.beneficiarios?.length ? (
+                      <DatoJornada
+                        icono={Users}
+                        etiqueta={
+                          jornadaSeleccionada.beneficiarios.length > 1
+                            ? "Beneficiarios"
+                            : "Beneficiario"
+                        }
+                      >
+                        {jornadaSeleccionada.beneficiarios
+                          .map((b) => b.nombre)
+                          .join(", ")}
+                      </DatoJornada>
                     ) : null}
+                    {jornadaSeleccionada.asociaciones?.length ? (
+                      <DatoJornada
+                        icono={Building2}
+                        etiqueta={etiquetaAsignacionOrganizacion(
+                          jornadaSeleccionada.asociaciones,
+                        )}
+                      >
+                        {jornadaSeleccionada.asociaciones
+                          .map((a) => etiquetaOrganizacion(a))
+                          .join(", ")}
+                      </DatoJornada>
+                    ) : null}
+                    {jornadaSeleccionada.plantillaFormulario?.nombre ? (
+                      <DatoJornada icono={FileText} etiqueta="Formulario">
+                        {jornadaSeleccionada.plantillaFormulario.nombre}
+                      </DatoJornada>
+                    ) : null}
+                  </dl>
 
-                    {jornadaSeleccionada.meta ? (
-                      <div className="mt-4">
-                        <h4 className="mb-2 text-sm font-semibold text-zinc-800">
-                          Meta del plan
-                        </h4>
-                        <div className="rounded-xl border border-zinc-100 px-4 py-3 text-sm">
-                          {jornadaSeleccionada.meta.actividadNombre ? (
-                            <p className="text-xs text-zinc-400">
-                              {jornadaSeleccionada.meta.actividadNombre}
-                              {jornadaSeleccionada.meta.subactividadNombre
-                                ? ` › ${jornadaSeleccionada.meta.subactividadNombre}`
-                                : ""}
-                              {jornadaSeleccionada.meta.procesoNombre
-                                ? ` › ${jornadaSeleccionada.meta.procesoNombre}`
-                                : ""}
+                  {grupoActivo.length > 1 ? (
+                    <GrupoJornadas
+                      key={
+                        jornadaSeleccionada.grupoJornadaId ??
+                        jornadaSeleccionada.id
+                      }
+                      miembros={grupoActivo}
+                      seleccionadaId={jornadaSeleccionada.id}
+                      onSeleccionar={seleccionarJornada}
+                    />
+                  ) : null}
+
+                  {editandoId === jornadaSeleccionada.id &&
+                  puedeGestionar &&
+                  jornadaSeleccionada.estadoFuncional !== "EN_REVISION" &&
+                  jornadaSeleccionada.estadoFuncional !== "APROBADO" ? (
+                    <FormularioEditarJornada
+                      key={jornadaSeleccionada.id}
+                      jornada={jornadaSeleccionada}
+                      municipios={proyecto.municipios ?? []}
+                      veredas={proyecto.veredas ?? []}
+                      geocercas={geocercas}
+                      actividadesPlan={plan?.actividades ?? []}
+                      buscarBeneficiarios={buscarBeneficiarios}
+                      hayBeneficiarios={hayBeneficiarios}
+                      asociaciones={opcionesAsociaciones}
+                      fechaInicioProyecto={proyecto.fechaInicio}
+                      fechaFinProyecto={proyecto.fechaFin}
+                      enviando={enviando}
+                      tamanoGrupo={grupoActivo.length}
+                      onSubmit={(datos) =>
+                        manejarEditarJornada(jornadaSeleccionada.id, datos)
+                      }
+                      onCancelar={() => setEditandoId(null)}
+                    />
+                  ) : (
+                    <>
+                      {jornadaSeleccionada.observaciones ? (
+                        <p className="mt-4 rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">
+                          {jornadaSeleccionada.observaciones}
+                        </p>
+                      ) : null}
+
+                      {jornadaSeleccionada.meta ? (
+                        <div className="mt-4">
+                          <h4 className="mb-2 text-sm font-semibold text-zinc-800">
+                            Meta del plan
+                          </h4>
+                          <div className="rounded-xl border border-zinc-100 px-4 py-3 text-sm">
+                            {jornadaSeleccionada.meta.actividadNombre ? (
+                              <p className="text-xs text-zinc-400">
+                                {jornadaSeleccionada.meta.actividadNombre}
+                                {jornadaSeleccionada.meta.subactividadNombre
+                                  ? ` › ${jornadaSeleccionada.meta.subactividadNombre}`
+                                  : ""}
+                                {jornadaSeleccionada.meta.procesoNombre
+                                  ? ` › ${jornadaSeleccionada.meta.procesoNombre}`
+                                  : ""}
+                              </p>
+                            ) : null}
+                            <p className="font-medium text-zinc-900">
+                              {jornadaSeleccionada.meta.nombre}
+                              <span className="ml-2 text-xs font-normal text-zinc-500">
+                                ({jornadaSeleccionada.meta.unidadMedida})
+                              </span>
                             </p>
-                          ) : null}
-                          <p className="font-medium text-zinc-900">
-                            {jornadaSeleccionada.meta.nombre}
-                            <span className="ml-2 text-xs font-normal text-zinc-500">
-                              ({jornadaSeleccionada.meta.unidadMedida})
-                            </span>
-                          </p>
-                          <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-zinc-100 pt-3">
-                            <div>
-                              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                                Unidades en esta jornada
-                              </p>
-                              <p className="mt-0.5 text-base font-semibold text-ruralia-teal-text">
-                                {jornadaSeleccionada.cantidadEjecutada != null
-                                  ? `${Number(jornadaSeleccionada.cantidadEjecutada)} ${jornadaSeleccionada.meta.unidadMedida}`
-                                  : "Sin registrar"}
-                              </p>
-                            </div>
-                            {ejecutadoMeta != null &&
-                            jornadaSeleccionada.meta.cantidadTotal != null ? (
+                            <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-zinc-100 pt-3">
                               <div>
                                 <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                                  Acumulado del plan
+                                  Unidades en esta jornada
                                 </p>
-                                <p className="mt-0.5 text-sm font-medium text-zinc-700">
-                                  {ejecutadoMeta} /{" "}
-                                  {Number(
-                                    jornadaSeleccionada.meta.cantidadTotal,
-                                  )}{" "}
-                                  {jornadaSeleccionada.meta.unidadMedida}
+                                <p className="mt-0.5 text-base font-semibold text-ruralia-teal-text">
+                                  {jornadaSeleccionada.cantidadEjecutada != null
+                                    ? `${Number(jornadaSeleccionada.cantidadEjecutada)} ${jornadaSeleccionada.meta.unidadMedida}`
+                                    : "Sin registrar"}
                                 </p>
                               </div>
-                            ) : null}
+                              {ejecutadoMeta != null &&
+                              jornadaSeleccionada.meta.cantidadTotal != null ? (
+                                <div>
+                                  <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                                    Acumulado del plan
+                                  </p>
+                                  <p className="mt-0.5 text-sm font-medium text-zinc-700">
+                                    {ejecutadoMeta} /{" "}
+                                    {Number(
+                                      jornadaSeleccionada.meta.cantidadTotal,
+                                    )}{" "}
+                                    {jornadaSeleccionada.meta.unidadMedida}
+                                  </p>
+                                </div>
+                              ) : null}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ) : jornadaSeleccionada.actividades?.length ? (
-                      <div className="mt-4">
-                        <h4 className="mb-2 text-sm font-semibold text-zinc-800">
-                          Actividades (legacy)
-                        </h4>
-                        <ul className="space-y-2">
-                          {jornadaSeleccionada.actividades.map((ja) => (
-                            <li
-                              key={ja.id}
-                              className="flex items-center justify-between rounded-xl border border-zinc-100 px-4 py-3 text-sm"
-                            >
-                              <div>
-                                <p className="font-medium text-zinc-900">
-                                  {ja.actividad.nombre}
-                                </p>
-                                {ja.subactividad ? (
-                                  <p className="text-xs text-zinc-500">
-                                    Subactividad: {ja.subactividad.nombre}
+                      ) : jornadaSeleccionada.actividades?.length ? (
+                        <div className="mt-4">
+                          <h4 className="mb-2 text-sm font-semibold text-zinc-800">
+                            Actividades (legacy)
+                          </h4>
+                          <ul className="space-y-2">
+                            {jornadaSeleccionada.actividades.map((ja) => (
+                              <li
+                                key={ja.id}
+                                className="flex items-center justify-between rounded-xl border border-zinc-100 px-4 py-3 text-sm"
+                              >
+                                <div>
+                                  <p className="font-medium text-zinc-900">
+                                    {ja.actividad.nombre}
                                   </p>
-                                ) : null}
-                              </div>
-                              <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-xs text-ruralia-teal-text">
-                                {ja.estadoEjecucion}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : (
-                      <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                        <p className="text-sm font-medium text-amber-900">
-                          Esta jornada no tiene meta vinculada
-                        </p>
-                        <p className="mt-1 text-xs text-amber-800">
-                          Sin meta no se pueden mostrar formularios en el
-                          celular. Usa <strong>Editar</strong> para vincular la
-                          meta del plan.
-                        </p>
-                      </div>
-                    )}
+                                  {ja.subactividad ? (
+                                    <p className="text-xs text-zinc-500">
+                                      Subactividad: {ja.subactividad.nombre}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                <span className="rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-xs text-ruralia-teal-text">
+                                  {ja.estadoEjecucion}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                          <p className="text-sm font-medium text-amber-900">
+                            Esta jornada no tiene meta vinculada
+                          </p>
+                          <p className="mt-1 text-xs text-amber-800">
+                            Sin meta no se pueden mostrar formularios en el
+                            celular. Usa <strong>Editar</strong> para vincular
+                            la meta del plan.
+                          </p>
+                        </div>
+                      )}
 
-                    {verDatosFicha ? (
-                      <div
-                        role="tablist"
-                        aria-label="Detalle del formulario"
-                        className="mt-6 inline-flex rounded-xl border border-ruralia-teal-border bg-ruralia-teal-soft/40 p-1"
-                      >
-                        {(
-                          [
-                            ["respuestas", "Respuestas", ClipboardList],
-                            ["ficha", "Datos de la ficha", Link2],
-                          ] as const
-                        ).map(([valor, etiqueta, Icono]) => {
-                          const activa = pestanaDetalle === valor;
-                          return (
-                            <button
-                              key={valor}
-                              type="button"
-                              role="tab"
-                              aria-selected={activa}
-                              onClick={() => setPestanaDetalle(valor)}
-                              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                                activa
-                                  ? "bg-white text-ruralia-teal-text shadow-sm"
-                                  : "text-zinc-600 hover:text-ruralia-teal-text"
-                              }`}
-                            >
-                              <Icono className="h-4 w-4" />
-                              {etiqueta}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : null}
+                      {verDatosFicha ? (
+                        <div
+                          role="tablist"
+                          aria-label="Detalle del formulario"
+                          className="mt-6 inline-flex rounded-xl border border-ruralia-teal-border bg-ruralia-teal-soft/40 p-1"
+                        >
+                          {(
+                            [
+                              ["respuestas", "Respuestas", ClipboardList],
+                              ["ficha", "Datos de la ficha", Link2],
+                            ] as const
+                          ).map(([valor, etiqueta, Icono]) => {
+                            const activa = pestanaDetalle === valor;
+                            return (
+                              <button
+                                key={valor}
+                                type="button"
+                                role="tab"
+                                aria-selected={activa}
+                                onClick={() => setPestanaDetalle(valor)}
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                                  activa
+                                    ? "bg-white text-ruralia-teal-text shadow-sm"
+                                    : "text-zinc-600 hover:text-ruralia-teal-text"
+                                }`}
+                              >
+                                <Icono className="h-4 w-4" />
+                                {etiqueta}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
 
-                    {verDatosFicha && pestanaDetalle === "ficha" ? (
-                      <div className="mt-4">
-                        <AutocompletadoJornadaVista
-                          key={jornadaSeleccionada.id}
+                      {verDatosFicha && pestanaDetalle === "ficha" ? (
+                        <div className="mt-4">
+                          <AutocompletadoJornadaVista
+                            key={jornadaSeleccionada.id}
+                            token={token}
+                            jornada={jornadaSeleccionada}
+                          />
+                        </div>
+                      ) : jornadaSeleccionada.tipo === "GRUPAL" ? (
+                        <ControlAsistenciaJornada
+                          token={token}
+                          jornada={jornadaSeleccionada}
+                          puedeEditar={puedeGestionar}
+                          onCambio={() => void actualizar()}
+                        />
+                      ) : (
+                        <ResultadosJornada
                           token={token}
                           jornada={jornadaSeleccionada}
                         />
-                      </div>
-                    ) : jornadaSeleccionada.tipo === "GRUPAL" ? (
-                      <ControlAsistenciaJornada
-                        token={token}
-                        jornada={jornadaSeleccionada}
-                        puedeEditar={puedeGestionar}
-                        onCambio={() => void actualizar()}
-                      />
-                    ) : (
-                      <ResultadosJornada
-                        token={token}
-                        jornada={jornadaSeleccionada}
-                      />
-                    )}
+                      )}
 
-                    <EvidenciasJornada
-                      token={token}
-                      jornadaId={jornadaSeleccionada.id}
-                    />
-                  </>
-                )}
-              </>
-            )}
-          </section>
-        </div>
+                      <EvidenciasJornada
+                        token={token}
+                        jornadaId={jornadaSeleccionada.id}
+                      />
+                    </>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
         </>
       )}
       <ProgresoDescargaZip

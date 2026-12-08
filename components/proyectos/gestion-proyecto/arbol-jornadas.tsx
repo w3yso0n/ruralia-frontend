@@ -3,7 +3,7 @@
 import { Building2, Calendar, MapPin, UserRound, Users } from "lucide-react";
 import { nombreLugarJornada } from "@/components/proyectos/gestion-proyecto/selector-lugar-jornada";
 import {
-  EstadoJornadaPill,
+  SituacionJornadaPill,
   formatearFechaJornada,
 } from "@/components/proyectos/gestion-proyecto/estado-jornada";
 import type { Jornada } from "@/lib/types";
@@ -104,7 +104,7 @@ function FilaJornada({
         <span className="min-w-0 text-sm font-semibold leading-snug">
           {etiquetaTitulo(jornada)}
         </span>
-        <EstadoJornadaPill estado={jornada.estado} sobreTeal={activa} />
+        <SituacionJornadaPill jornada={jornada} sobreTeal={activa} />
       </span>
       <DetallesJornada jornada={jornada} activa={activa} />
       {jornada.tipo === "GRUPAL" ? (
@@ -264,10 +264,7 @@ export function ArbolJornadas({
                     <span className="min-w-0 truncate font-medium">
                       {etiquetaJornadaDeGrupo(jornada, "Sin agente")}
                     </span>
-                    <EstadoJornadaPill
-                      estado={jornada.estado}
-                      sobreTeal={activa}
-                    />
+                    <SituacionJornadaPill jornada={jornada} sobreTeal={activa} />
                   </button>
                 );
               })}

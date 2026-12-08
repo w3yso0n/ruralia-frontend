@@ -659,7 +659,9 @@ export interface ResumenJornadas {
 export interface HermanoGrupoJornada {
   id: string;
   estado: EstadoJornada;
+  estadoFuncional?: EstadoFuncional;
   tecnicoResponsable?: { id: string; nombre: string };
+  beneficiarios?: { id: string; nombre: string }[];
 }
 
 export interface EvidenciaJornada {
