@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Eye,
   FolderKanban,
   GitCompareArrows,
+  Loader2,
   RotateCcw,
   Send,
   XCircle,
@@ -47,7 +49,9 @@ import type {
 import { etiquetaRol as nombreDeRol } from "@/lib/types";
 
 function quienDelPaso(paso: PasoSeguimientoBandeja): string {
-  return paso.tipo === "ROL" ? `rol ${nombreDeRol(paso.etiqueta)}` : paso.etiqueta;
+  return paso.tipo === "ROL"
+    ? `rol ${nombreDeRol(paso.etiqueta)}`
+    : paso.etiqueta;
 }
 
 function lineaDePaso(
@@ -73,6 +77,9 @@ function lineaDePaso(
   return `${nivel} · Pendiente: ${quienDelPaso(paso)}`;
 }
 
+/** Jornadas por página en la bandeja; el resto se carga al hacer scroll. */
+const LIMITE_BANDEJA = 30;
+
 const ESTADOS_FILTRO: Array<EstadoFuncional | "TODOS"> = [
   "TODOS",
   "BORRADOR",
@@ -84,9 +91,7 @@ const ESTADOS_FILTRO: Array<EstadoFuncional | "TODOS"> = [
   "APROBADO",
 ];
 
-function parseFiltroEstado(
-  valor: string | null,
-): EstadoFuncional | "TODOS" {
+function parseFiltroEstado(valor: string | null): EstadoFuncional | "TODOS" {
   if (valor && ESTADOS_FILTRO.includes(valor as EstadoFuncional | "TODOS")) {
     return valor as EstadoFuncional | "TODOS";
   }
@@ -134,13 +139,14 @@ const FILTROS_TECNICO: { key: EstadoFuncional | "TODOS"; label: string }[] = [
   { key: "APROBADO", label: "Aprobadas" },
 ];
 
-const FILTROS_SUPERVISOR: { key: EstadoFuncional | "TODOS"; label: string }[] = [
-  { key: "TODOS", label: "Cola activa" },
-  { key: "EN_REVISION", label: "Pendientes" },
-  { key: "EN_CORRECCION", label: "En corrección" },
-  { key: "RECHAZADO", label: "Rechazadas" },
-  { key: "APROBADO", label: "Aprobadas" },
-];
+const FILTROS_SUPERVISOR: { key: EstadoFuncional | "TODOS"; label: string }[] =
+  [
+    { key: "TODOS", label: "Cola activa" },
+    { key: "EN_REVISION", label: "Pendientes" },
+    { key: "EN_CORRECCION", label: "En corrección" },
+    { key: "RECHAZADO", label: "Rechazadas" },
+    { key: "APROBADO", label: "Aprobadas" },
+  ];
 
 function badgeEstado(estado: EstadoFuncional): string {
   switch (estado) {
@@ -247,7 +253,12 @@ function formatearValorAuditoria(valor: unknown): string {
       return `Versión ${obj.versionNumber} (${etiquetaEstado(String(obj.status))})`;
     }
     return Object.entries(obj)
-      .filter(([k]) => !["cambios", "filePath", "previousVersionId", "versionId"].includes(k))
+      .filter(
+        ([k]) =>
+          !["cambios", "filePath", "previousVersionId", "versionId"].includes(
+            k,
+          ),
+      )
       .map(([k, v]) => `${etiquetaCampo(k)}: ${formatearValorAuditoria(v)}`)
       .join(" · ");
   }
@@ -256,7 +267,12 @@ function formatearValorAuditoria(valor: unknown): string {
 
 function extraerCambiosAuditoria(
   valor: unknown,
-): Array<{ etiqueta: string; tipo: string; anterior: unknown; nuevo: unknown }> {
+): Array<{
+  etiqueta: string;
+  tipo: string;
+  anterior: unknown;
+  nuevo: unknown;
+}> {
   if (!valor || typeof valor !== "object") return [];
   const cambios = (valor as { cambios?: unknown }).cambios;
   if (!Array.isArray(cambios)) return [];
@@ -277,6 +293,11 @@ export function PanelRevision() {
   const { puede } = usePermisos();
   const [bandeja, setBandeja] = useState<BandejaAprobacion | null>(null);
   const [cargando, setCargando] = useState(true);
+  const [cargandoMas, setCargandoMas] = useState(false);
+  const listaRef = useRef<HTMLUListElement | null>(null);
+  const centinelaRef = useRef<HTMLLIElement | null>(null);
+  // Evita que una respuesta vieja (filtro anterior) pise la lista actual.
+  const solicitudRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<EstadoFuncional | "TODOS">(() =>
     parseFiltroEstado(searchParams.get("estado")),
@@ -291,7 +312,9 @@ export function PanelRevision() {
   const [opcionesProyecto, setOpcionesProyecto] = useState<
     { id: string; nombre: string }[]
   >([]);
-  const [seleccion, setSeleccion] = useState<ItemBandejaAprobacion | null>(null);
+  const [seleccion, setSeleccion] = useState<ItemBandejaAprobacion | null>(
+    null,
+  );
   const [jornadaIdPendiente, setJornadaIdPendiente] = useState<string | null>(
     () => searchParams.get("jornadaId"),
   );
@@ -299,8 +322,9 @@ export function PanelRevision() {
   const [audit, setAudit] = useState<AuditLogItem[]>([]);
   const [motivoRechazo, setMotivoRechazo] = useState("");
   const [correccion, setCorreccion] = useState("");
-  const [categoria, setCategoria] =
-    useState<CategoriaRechazo>("INFORMACION_INCOMPLETA");
+  const [categoria, setCategoria] = useState<CategoriaRechazo>(
+    "INFORMACION_INCOMPLETA",
+  );
   const [motivoReenvio, setMotivoReenvio] = useState("");
   const [accionando, setAccionando] = useState(false);
   const [docComparar, setDocComparar] = useState<DocumentoJornada | null>(null);
@@ -345,29 +369,103 @@ export function PanelRevision() {
     })();
   }, [token]);
 
-  const cargar = useCallback(async () => {
-    if (!token) return;
-    setCargando(true);
-    setError(null);
+  const filtrosBandeja = useMemo(
+    () => ({
+      vista: esSupervisor ? ("supervisor" as const) : ("tecnico" as const),
+      estadoFuncional: filtro === "TODOS" ? undefined : filtro,
+      proyectoId: proyectoId || undefined,
+      fase: fase || undefined,
+    }),
+    [esSupervisor, filtro, proyectoId, fase],
+  );
+
+  /**
+   * Carga la bandeja desde la primera página. Con `paginas` > 1 recarga todas
+   * las ya mostradas (tras aprobar o rechazar) para no perder el scroll.
+   */
+  const cargar = useCallback(
+    async (paginas = 1) => {
+      if (!token) return;
+      const idSolicitud = ++solicitudRef.current;
+      if (paginas <= 1) setCargando(true);
+      setError(null);
+      try {
+        const respuestas = await Promise.all(
+          Array.from({ length: Math.max(1, paginas) }, (_, i) =>
+            obtenerBandejaAprobaciones(token, {
+              ...filtrosBandeja,
+              pagina: i + 1,
+              limite: LIMITE_BANDEJA,
+            }),
+          ),
+        );
+        if (idSolicitud !== solicitudRef.current) return;
+        const ultima = respuestas[respuestas.length - 1];
+        const vistos = new Set<string>();
+        const items = respuestas
+          .flatMap((r) => r.items)
+          .filter((i) => (vistos.has(i.id) ? false : (vistos.add(i.id), true)));
+        const data: BandejaAprobacion = { ...ultima, items };
+        setBandeja(data);
+        setSeleccion((prev) => {
+          const idObjetivo = prev?.id ?? jornadaIdPendienteRef.current;
+          if (!idObjetivo) return null;
+          return data.items.find((i) => i.id === idObjetivo) ?? null;
+        });
+      } catch (e) {
+        if (idSolicitud !== solicitudRef.current) return;
+        setError(
+          e instanceof Error ? e.message : "No se pudo cargar la bandeja",
+        );
+      } finally {
+        if (idSolicitud === solicitudRef.current) setCargando(false);
+      }
+    },
+    [token, filtrosBandeja],
+  );
+
+  const cargarMas = useCallback(async () => {
+    if (!token || !bandeja?.hayMas || cargandoMas || cargando) return;
+    const idSolicitud = solicitudRef.current;
+    setCargandoMas(true);
     try {
       const data = await obtenerBandejaAprobaciones(token, {
-        vista: esSupervisor ? "supervisor" : "tecnico",
-        estadoFuncional: filtro === "TODOS" ? undefined : filtro,
-        proyectoId: proyectoId || undefined,
-        fase: fase || undefined,
+        ...filtrosBandeja,
+        pagina: bandeja.pagina + 1,
+        limite: LIMITE_BANDEJA,
       });
-      setBandeja(data);
-      setSeleccion((prev) => {
-        const idObjetivo = prev?.id ?? jornadaIdPendienteRef.current;
-        if (!idObjetivo) return null;
-        return data.items.find((i) => i.id === idObjetivo) ?? null;
+      if (idSolicitud !== solicitudRef.current) return;
+      setBandeja((prev) => {
+        if (!prev) return data;
+        const ids = new Set(prev.items.map((i) => i.id));
+        return {
+          ...data,
+          items: [...prev.items, ...data.items.filter((i) => !ids.has(i.id))],
+        };
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo cargar la bandeja");
+      if (idSolicitud !== solicitudRef.current) return;
+      setError(
+        e instanceof Error ? e.message : "No se pudieron cargar más jornadas",
+      );
     } finally {
-      setCargando(false);
+      setCargandoMas(false);
     }
-  }, [token, esSupervisor, filtro, proyectoId, fase]);
+  }, [token, bandeja, cargandoMas, cargando, filtrosBandeja]);
+
+  useEffect(() => {
+    const centinela = centinelaRef.current;
+    const raiz = listaRef.current;
+    if (!centinela || !raiz || !bandeja?.hayMas) return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) void cargarMas();
+      },
+      { root: raiz, rootMargin: "40px" },
+    );
+    observador.observe(centinela);
+    return () => observador.disconnect();
+  }, [bandeja?.hayMas, cargarMas]);
 
   useEffect(() => {
     void cargar();
@@ -419,10 +517,7 @@ export function PanelRevision() {
 
   const filtros = esSupervisor ? FILTROS_SUPERVISOR : FILTROS_TECNICO;
 
-  const contadores = useMemo(
-    () => bandeja?.contadores ?? null,
-    [bandeja],
-  );
+  const contadores = useMemo(() => bandeja?.contadores ?? null, [bandeja]);
 
   async function ejecutar(fn: () => Promise<unknown>) {
     if (!token) return;
@@ -430,7 +525,7 @@ export function PanelRevision() {
     setError(null);
     try {
       await fn();
-      await cargar();
+      await cargar(bandeja?.pagina ?? 1);
       setMotivoRechazo("");
       setCorreccion("");
       setMotivoReenvio("");
@@ -452,9 +547,7 @@ export function PanelRevision() {
       docs.find((d) => d.id === entrada.documentId) ??
       (docs.length === 1 ? docs[0] : null);
     if (!doc) {
-      setError(
-        "No se encontró el documento asociado para comparar versiones.",
-      );
+      setError("No se encontró el documento asociado para comparar versiones.");
       return;
     }
 
@@ -467,11 +560,9 @@ export function PanelRevision() {
     }
 
     const nuevo = entrada.newValue as
-      | { versionNumber?: number; previousVersionId?: string }
-      | undefined;
+      { versionNumber?: number; previousVersionId?: string } | undefined;
     const previo = entrada.previousValue as
-      | { versionNumber?: number; versionId?: string }
-      | undefined;
+      { versionNumber?: number; versionId?: string } | undefined;
 
     const versionB =
       (entrada.documentVersionId
@@ -540,52 +631,64 @@ export function PanelRevision() {
         )}
       </header>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-ruralia-teal-border bg-white p-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="w-full sm:max-w-sm">
-          <label className="mb-1 block text-sm font-medium text-zinc-700">
-            Proyecto
-          </label>
-          <SelectorDesplegable
-            value={proyectoId}
-            onChange={(id) => {
-              setProyectoId(id);
-              setSeleccion(null);
-              setJornadaIdPendiente(null);
-            }}
-            opciones={opcionesProyecto}
-            placeholder="Todos los proyectos"
-            permitirVacio
-            etiquetaVacio="Todos los proyectos"
-            mensajeSinOpciones="No hay proyectos activos"
-            icono={FolderKanban}
-          />
-          <p className="mt-1 text-xs text-zinc-500">
-            Filtra la bandeja por un proyecto o deja todos visibles.
-          </p>
-        </div>
-        <div className="w-full sm:max-w-xs">
-          <label className="mb-1 block text-sm font-medium text-zinc-700">
-            Tipo
-          </label>
-          <SelectorDesplegable
-            value={fase}
-            onChange={(id) => {
-              setFase(id as FaseFormulario | "");
-              setSeleccion(null);
-              setJornadaIdPendiente(null);
-            }}
-            opciones={[
-              { id: "EJECUCION", nombre: "Ejecución" },
-              { id: "LINEA_BASE", nombre: "Línea base", subtitulo: "No cuenta en métricas" },
-            ]}
-            placeholder="Todos los tipos"
-            permitirVacio
-            etiquetaVacio="Todos los tipos"
-            icono={ClipboardCheck}
-          />
+      <div className="space-y-4 rounded-2xl border border-ruralia-teal-border bg-white p-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label className="mb-1 block text-sm font-medium text-zinc-700">
+              Proyecto
+            </label>
+            <SelectorDesplegable
+              value={proyectoId}
+              onChange={(id) => {
+                setProyectoId(id);
+                setSeleccion(null);
+                setJornadaIdPendiente(null);
+              }}
+              opciones={opcionesProyecto}
+              placeholder="Todos los proyectos"
+              permitirVacio
+              etiquetaVacio="Todos los proyectos"
+              mensajeSinOpciones="No hay proyectos activos"
+              icono={FolderKanban}
+            />
+            <p className="mt-1 text-xs text-zinc-500">
+              Filtra la bandeja por un proyecto o deja todos visibles.
+            </p>
+          </div>
+          <div className="min-w-0">
+            <label className="mb-1 block text-sm font-medium text-zinc-700">
+              Tipo
+            </label>
+            <SelectorDesplegable
+              value={fase}
+              onChange={(id) => {
+                setFase(id as FaseFormulario | "");
+                setSeleccion(null);
+                setJornadaIdPendiente(null);
+              }}
+              opciones={[
+                { id: "EJECUCION", nombre: "Ejecución" },
+                {
+                  id: "LINEA_BASE",
+                  nombre: "Línea base",
+                  subtitulo: "No cuenta en métricas",
+                },
+              ]}
+              placeholder="Todos los tipos"
+              permitirVacio
+              etiquetaVacio="Todos los tipos"
+              icono={ClipboardCheck}
+            />
+            <p className="mt-1 text-xs text-zinc-500">
+              Ejecución o línea base. La línea base no cuenta en métricas.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4">
+          <span className="mr-1 text-sm font-medium text-zinc-700">
+            Bandeja
+          </span>
           {filtros.map((f) => (
             <button
               key={f.key}
@@ -610,85 +713,173 @@ export function PanelRevision() {
       {error && <Alerta tipo="error" mensaje={error} />}
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,1.4fr)]">
-        <section className="overflow-hidden rounded-2xl border border-ruralia-teal-border bg-white">
+        <section className="flex max-h-[70vh] flex-col overflow-hidden rounded-2xl border border-ruralia-teal-border bg-white">
           {cargando ? (
             <div className="flex justify-center p-10">
               <Spinner />
             </div>
           ) : (
-            <ul className="divide-y divide-stone-100 overflow-y-auto max-h-[70vh]">
-              {(bandeja?.items ?? []).map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSeleccion(item);
-                      setJornadaIdPendiente(item.id);
-                    }}
-                    className={`w-full px-4 py-3 text-left transition hover:bg-stone-50 ${
-                      seleccion?.id === item.id ? "bg-teal-50/60" : ""
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-medium text-stone-900">
-                          {item.nombre || item.meta?.nombre || "Jornada"}
-                          {item.fase === "LINEA_BASE" ? (
-                            <span className="ml-2 rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
-                              Línea base
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="text-xs text-stone-500">
-                          {item.fecha} · {item.proyecto?.nombre}
-                        </p>
-                        <p className="text-xs text-stone-500">
-                          {item.tecnicoResponsable?.nombre}
-                        </p>
+            <>
+              <ul
+                ref={listaRef}
+                className="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto"
+              >
+                {(bandeja?.items ?? []).map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSeleccion(item);
+                        setJornadaIdPendiente(item.id);
+                      }}
+                      className={`w-full px-4 py-3 text-left transition hover:bg-stone-50 ${
+                        seleccion?.id === item.id ? "bg-teal-50/60" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-medium text-stone-900">
+                            {item.nombre || item.meta?.nombre || "Jornada"}
+                            {item.fase === "LINEA_BASE" ? (
+                              <span className="ml-2 rounded-full bg-ruralia-teal-soft px-2 py-0.5 text-[11px] font-semibold text-ruralia-teal-text">
+                                Línea base
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            {item.fecha} · {item.proyecto?.nombre}
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            {item.tecnicoResponsable?.nombre}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${badgeEstado(item.estadoFuncional)}`}
+                        >
+                          {etiquetaEstado(item.estadoFuncional)}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${badgeEstado(item.estadoFuncional)}`}
-                      >
-                        {etiquetaEstado(item.estadoFuncional)}
+                      {item.pasos && item.pasos.length > 0 ? (
+                        <p className="mt-2 text-xs text-stone-600">
+                          {lineaDePaso(
+                            (item.estadoFuncional === "RECHAZADO"
+                              ? item.pasos.find((p) => p.estado === "RECHAZADO")
+                              : item.pasos.find(
+                                  (p) => p.estado === "PENDIENTE",
+                                )) ?? item.pasos[item.pasos.length - 1],
+                            item.pasos.length,
+                            item.pasoPendiente?.orden ?? null,
+                          )}
+                        </p>
+                      ) : null}
+                      {item.sinCandidatos ? (
+                        <p className="mt-2 text-xs font-medium text-amber-800">
+                          Nadie puede aprobar
+                          {item.pasoPendiente
+                            ? ` el nivel ${item.pasoPendiente.orden}`
+                            : ""}
+                          . Hay que reasignar el paso.
+                        </p>
+                      ) : null}
+                      {item.rechazosAbiertos.length > 0 && (
+                        <p className="mt-2 line-clamp-2 text-xs text-rose-700">
+                          {item.rechazosAbiertos[0].requestedCorrection}
+                        </p>
+                      )}
+                    </button>
+                  </li>
+                ))}
+                {cargandoMas &&
+                  Array.from({ length: 3 }, (_, i) => (
+                    <li
+                      key={`esqueleto-${i}`}
+                      aria-hidden
+                      className="px-4 py-3"
+                    >
+                      <div className="animate-pulse space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="h-4 w-1/2 rounded-md bg-zinc-100" />
+                          <div className="h-4 w-20 rounded-full bg-zinc-100" />
+                        </div>
+                        <div className="h-3 w-2/3 rounded-md bg-zinc-100" />
+                        <div className="h-3 w-2/5 rounded-md bg-zinc-100" />
+                      </div>
+                    </li>
+                  ))}
+                {bandeja && bandeja.items.length > 0 && (
+                  <li
+                    ref={centinelaRef}
+                    className="flex items-center justify-center px-4 py-4"
+                  >
+                    {cargandoMas ? (
+                      <span className="inline-flex items-center gap-2 text-sm font-medium text-ruralia-teal-text">
+                        <Loader2 className="h-4 w-4 animate-spin text-ruralia-teal" />
+                        Cargando más jornadas...
                       </span>
-                    </div>
-                    {item.pasos && item.pasos.length > 0 ? (
-                      <p className="mt-2 text-xs text-stone-600">
-                        {lineaDePaso(
-                          (item.estadoFuncional === "RECHAZADO"
-                            ? item.pasos.find((p) => p.estado === "RECHAZADO")
-                            : item.pasos.find((p) => p.estado === "PENDIENTE")) ??
-                            item.pasos[item.pasos.length - 1],
-                          item.pasos.length,
-                          item.pasoPendiente?.orden ?? null,
-                        )}
-                      </p>
-                    ) : null}
-                    {item.sinCandidatos ? (
-                      <p className="mt-2 text-xs font-medium text-amber-800">
-                        Nadie puede aprobar
-                        {item.pasoPendiente
-                          ? ` el nivel ${item.pasoPendiente.orden}`
-                          : ""}
-                        . Hay que reasignar el paso.
-                      </p>
-                    ) : null}
-                    {item.rechazosAbiertos.length > 0 && (
-                      <p className="mt-2 line-clamp-2 text-xs text-rose-700">
-                        {item.rechazosAbiertos[0].requestedCorrection}
-                      </p>
+                    ) : bandeja.hayMas ? (
+                      <button
+                        type="button"
+                        onClick={() => void cargarMas()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ruralia-teal-border bg-white px-3 py-2 text-sm font-semibold text-ruralia-teal-text transition hover:bg-ruralia-teal-soft"
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                        Cargar más jornadas
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-2 text-xs text-zinc-500">
+                        <CheckCircle2 className="h-4 w-4 text-ruralia-teal-muted" />
+                        No hay más jornadas en esta bandeja
+                      </span>
                     )}
-                  </button>
-                </li>
-              ))}
-              {!bandeja?.items.length && (
-                <li className="p-8 text-center text-sm text-stone-500">
-                  {proyectoId
-                    ? "No hay jornadas de este proyecto en la bandeja."
-                    : "No hay elementos en esta bandeja."}
-                </li>
+                  </li>
+                )}
+                {!bandeja?.items.length && (
+                  <li className="p-8 text-center text-sm text-stone-500">
+                    {proyectoId
+                      ? "No hay jornadas de este proyecto en la bandeja."
+                      : "No hay elementos en esta bandeja."}
+                  </li>
+                )}
+              </ul>
+              {bandeja && bandeja.total > 0 && (
+                <div className="shrink-0 border-t border-ruralia-teal-border bg-white px-4 py-2.5">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="text-zinc-600">
+                      Mostrando{" "}
+                      <span className="font-semibold text-zinc-900">
+                        {bandeja.items.length}
+                      </span>{" "}
+                      de{" "}
+                      <span className="font-semibold text-zinc-900">
+                        {bandeja.total}
+                      </span>{" "}
+                      jornadas
+                    </span>
+                    {cargandoMas ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ruralia-teal-text">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Cargando
+                      </span>
+                    ) : bandeja.hayMas ? (
+                      <span className="inline-flex items-center gap-1 text-zinc-500">
+                        <ChevronDown className="h-3.5 w-3.5 text-ruralia-teal-muted" />
+                        Baja para ver más
+                      </span>
+                    ) : (
+                      <span className="text-zinc-500">Todas cargadas</span>
+                    )}
+                  </div>
+                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-ruralia-teal-soft">
+                    <div
+                      className="h-full rounded-full bg-ruralia-teal transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, (bandeja.items.length / bandeja.total) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
               )}
-            </ul>
+            </>
           )}
         </section>
 
@@ -755,9 +946,13 @@ export function PanelRevision() {
                   </p>
                   {seleccion.rechazosAbiertos.map((r) => (
                     <div key={r.id} className="mt-2 text-sm text-rose-800">
-                      <p className="font-medium">{r.category.replaceAll("_", " ")}</p>
+                      <p className="font-medium">
+                        {r.category.replaceAll("_", " ")}
+                      </p>
                       <p>{r.reason}</p>
-                      <p className="mt-1 font-medium">{r.requestedCorrection}</p>
+                      <p className="mt-1 font-medium">
+                        {r.requestedCorrection}
+                      </p>
                       <p className="mt-1 text-xs opacity-80">
                         {r.rejectedBy} ·{" "}
                         {new Date(r.rejectedAt).toLocaleString("es-CO")}
@@ -955,7 +1150,7 @@ export function PanelRevision() {
                     proyectoId={seleccion.proyecto.id}
                     orden={seleccion.pasoPendiente.orden}
                     atascado={seleccion.sinCandidatos === true}
-                    onListo={() => void cargar()}
+                    onListo={() => void cargar(bandeja?.pagina ?? 1)}
                   />
                 ) : null}
 

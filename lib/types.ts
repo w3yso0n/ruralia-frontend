@@ -732,6 +732,10 @@ export interface BandejaAprobacion {
   vista: "tecnico" | "supervisor" | "coordinacion";
   contadores: ContadoresAprobacion;
   items: ItemBandejaAprobacion[];
+  total: number;
+  pagina: number;
+  limite: number;
+  hayMas: boolean;
 }
 
 export interface AuditLogItem {

@@ -2366,6 +2366,8 @@ export async function obtenerBandejaAprobaciones(
     estadoFuncional?: string;
     proyectoId?: string;
     fase?: FaseFormulario;
+    pagina?: number;
+    limite?: number;
   },
 ): Promise<BandejaAprobacion> {
   return fetchConAuth<BandejaAprobacion>(
