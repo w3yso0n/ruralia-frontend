@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
@@ -8,6 +8,7 @@ import {
   ClipboardList,
   FileText,
   Link2,
+  Loader2,
   MapPin,
   UserRound,
   Users,
@@ -32,9 +33,11 @@ import { EvidenciasJornada } from "@/components/proyectos/gestion-proyecto/evide
 import { ResultadosJornada } from "@/components/proyectos/gestion-proyecto/resultados-jornada";
 import {
   BarraFiltrosJornadas,
-  FILTROS_JORNADAS_VACIOS,
+  escribirFiltrosEnUrl,
+  filtrosDesdeUrl,
+  filtrosPorDefecto,
   hayFiltrosActivos,
-  useJornadasFiltradas,
+  useJornadasServidor,
   type FiltrosJornadas,
 } from "@/components/proyectos/gestion-proyecto/filtros-jornadas";
 import {
@@ -49,6 +52,8 @@ import {
   ErrorApi,
   listarBeneficiariosProyecto,
   listarGeocercasProyecto,
+  obtenerIdsJornadasFiltradas,
+  obtenerJornada,
 } from "@/lib/api";
 import {
   confirmarEliminacionForzada,
@@ -69,7 +74,8 @@ interface PanelJornadasProps {
   proyectoId: string;
   proyecto: Proyecto;
   plan: PlanProyecto | null;
-  jornadas: Jornada[];
+  /** Jornadas del proyecto sin filtros (solo para saber si hay alguna). */
+  totalJornadasProyecto: number;
   puedeGestionar: boolean;
   onActualizar: () => Promise<void>;
 }
@@ -104,14 +110,33 @@ function DatoJornada({
   );
 }
 
+type MiembroGrupo = Pick<
+  Jornada,
+  "id" | "estado" | "tecnicoResponsable" | "beneficiarios" | "asociaciones"
+>;
+
+/**
+ * Jornadas del grupo de la seleccionada. La lista puede estar filtrada o
+ * paginada, así que se parte de los hermanos que manda el backend y se usa la
+ * versión completa de la lista cuando está cargada.
+ */
 function jornadasDelGrupo(
   jornadas: Jornada[],
   jornada: Jornada | undefined,
-): Jornada[] {
+): MiembroGrupo[] {
   if (!jornada?.grupoJornadaId) {
     return jornada ? [jornada] : [];
   }
-  return jornadas.filter((j) => j.grupoJornadaId === jornada.grupoJornadaId);
+  const enLista = new Map(
+    jornadas
+      .filter((j) => j.grupoJornadaId === jornada.grupoJornadaId)
+      .map((j) => [j.id, j]),
+  );
+  enLista.set(jornada.id, jornada);
+  if (!jornada.grupo?.length) return [...enLista.values()];
+  return jornada.grupo.map(
+    (hermana) => enLista.get(hermana.id) ?? (hermana as MiembroGrupo),
+  );
 }
 
 function sumarEjecutadoMetaLocal(jornadas: Jornada[], metaId: string): number {
@@ -136,7 +161,7 @@ export function PanelJornadas({
   proyectoId,
   proyecto,
   plan,
-  jornadas,
+  totalJornadasProyecto,
   puedeGestionar,
   onActualizar,
 }: PanelJornadasProps) {
@@ -146,9 +171,9 @@ export function PanelJornadas({
 
   const [jornadaSeleccionadaId, setJornadaSeleccionadaId] = useState<
     string | null
-  >(jornadaIdQuery ?? jornadas[0]?.id ?? null);
+  >(jornadaIdQuery ?? null);
   const [mostrarFormulario, setMostrarFormulario] = useState(
-    jornadas.length === 0 && puedeGestionar && !jornadaIdQuery,
+    totalJornadasProyecto === 0 && puedeGestionar && !jornadaIdQuery,
   );
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -158,18 +183,47 @@ export function PanelJornadas({
     "respuestas",
   );
   const { puede, puedeAlguno } = usePermisos();
-  const [filtros, setFiltros] = useState<FiltrosJornadas>(
-    FILTROS_JORNADAS_VACIOS,
+  // Al entrar: mes en curso. Los filtros viven en la URL mientras se navega
+  // (y así llega el acceso directo desde el Plan).
+  const [filtros, setFiltros] = useState<FiltrosJornadas>(() =>
+    filtrosDesdeUrl(searchParams),
   );
-  const jornadasFiltradas = useJornadasFiltradas(jornadas, plan, filtros);
+  const lista = useJornadasServidor(token, proyectoId, filtros);
+  const jornadas = lista.items;
   const zip = useDescargaZip(token, proyectoId);
   // El backend exige el mismo permiso para el ZIP del expediente.
   const puedeDescargar = puede("documentos_externos.ver");
 
+  function cambiarFiltros(nuevos: FiltrosJornadas) {
+    setFiltros(nuevos);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "jornadas");
+    escribirFiltrosEnUrl(params, nuevos);
+    router.replace(`/proyectos/${proyectoId}?${params.toString()}`, {
+      scroll: false,
+    });
+  }
+
+  /** Recarga el proyecto (avance, plan) y la lista filtrada. */
+  async function actualizar() {
+    await onActualizar();
+    lista.recargar();
+  }
+
   async function descargarFiltradas() {
     setError(null);
     try {
-      await zip.descargar({ jornadaIds: jornadasFiltradas.map((j) => j.id) });
+      // Todas las filtradas, no solo las páginas ya cargadas en pantalla.
+      const { ids, total } = await obtenerIdsJornadasFiltradas(
+        token,
+        lista.filtrosApi,
+      );
+      if (total > ids.length) {
+        setError(
+          `Hay ${total} jornadas con estos filtros; se descargan las ${ids.length} más recientes. Acota el periodo para bajar el resto.`,
+        );
+      }
+      await zip.descargar({ jornadaIds: ids });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "No se pudo descargar el ZIP",
@@ -189,15 +243,52 @@ export function PanelJornadas({
   }, [token, proyectoId]);
 
   useEffect(() => {
-    if (jornadaIdQuery && jornadas.some((j) => j.id === jornadaIdQuery)) {
+    if (jornadaIdQuery) {
       setJornadaSeleccionadaId(jornadaIdQuery);
       setMostrarFormulario(false);
     }
-  }, [jornadaIdQuery, jornadas]);
+  }, [jornadaIdQuery]);
 
-  const jornadaSeleccionada = jornadas.find(
-    (j) => j.id === jornadaSeleccionadaId,
-  );
+  // Carga la siguiente página al llegar al final de la lista.
+  const centinelaRef = useRef<HTMLDivElement | null>(null);
+  const { hayMas, cargarMas } = lista;
+  useEffect(() => {
+    const centinela = centinelaRef.current;
+    if (!centinela || !hayMas) return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) void cargarMas();
+      },
+      { rootMargin: "80px" },
+    );
+    observador.observe(centinela);
+    return () => observador.disconnect();
+  }, [hayMas, cargarMas]);
+
+  // Sin selección explícita se muestra la primera de la lista.
+  const idSeleccion = jornadaSeleccionadaId ?? jornadas[0]?.id ?? null;
+
+  // La seleccionada puede no estar en la lista (filtrada o paginada): por
+  // ejemplo al abrir un enlace o al elegir una jornada hermana del grupo.
+  const [jornadaFueraDeLista, setJornadaFueraDeLista] =
+    useState<Jornada | null>(null);
+  const enLista = jornadas.find((j) => j.id === idSeleccion);
+  const pidiendoRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!idSeleccion || enLista || lista.cargando) return;
+    if (pidiendoRef.current === idSeleccion) return;
+    pidiendoRef.current = idSeleccion;
+    void obtenerJornada(token, idSeleccion)
+      .then((j) => setJornadaFueraDeLista(j))
+      .catch(() => setJornadaFueraDeLista(null))
+      .finally(() => {
+        pidiendoRef.current = null;
+      });
+  }, [token, idSeleccion, enLista, lista.cargando]);
+
+  const jornadaSeleccionada =
+    enLista ??
+    (jornadaFueraDeLista?.id === idSeleccion ? jornadaFueraDeLista : undefined);
 
   const grupoActivo = useMemo(
     () => jornadasDelGrupo(jornadas, jornadaSeleccionada),
@@ -283,7 +374,7 @@ export function PanelJornadas({
         asociacionIds: datos.asociacionIds,
       });
       const primera = resultado.jornadas[0];
-      await onActualizar();
+      await actualizar();
       if (primera) {
         setJornadaSeleccionadaId(primera.id);
         const params = new URLSearchParams(searchParams.toString());
@@ -322,7 +413,7 @@ export function PanelJornadas({
     setError(null);
     try {
       await actualizarJornada(token, jornadaId, datos);
-      await onActualizar();
+      await actualizar();
       setEditandoId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al editar jornada");
@@ -332,7 +423,7 @@ export function PanelJornadas({
   }
 
   async function manejarCancelar() {
-    if (!jornadaSeleccionadaId) return;
+    if (!idSeleccion) return;
     const n = grupoActivo.length;
     const confirmado = await confirmarEliminacionSimple({
       titulo: "Cancelar jornada",
@@ -345,8 +436,8 @@ export function PanelJornadas({
     if (!confirmado) return;
     setError(null);
     try {
-      await cancelarJornada(token, jornadaSeleccionadaId);
-      await onActualizar();
+      await cancelarJornada(token, idSeleccion);
+      await actualizar();
       setEditandoId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cancelar");
@@ -354,8 +445,8 @@ export function PanelJornadas({
   }
 
   async function finalizarEliminacion() {
-    if (!jornadaSeleccionadaId) return;
-    await onActualizar();
+    if (!idSeleccion) return;
+    await actualizar();
     setJornadaSeleccionadaId(null);
     setEditandoId(null);
     const params = new URLSearchParams(searchParams.toString());
@@ -367,7 +458,7 @@ export function PanelJornadas({
   }
 
   async function manejarEliminar() {
-    if (!jornadaSeleccionadaId) return;
+    if (!idSeleccion) return;
     const n = grupoActivo.length;
     const confirmado = await confirmarEliminacionSimple({
       titulo: "Eliminar jornada",
@@ -380,7 +471,7 @@ export function PanelJornadas({
 
     setError(null);
     try {
-      await eliminarJornada(token, jornadaSeleccionadaId);
+      await eliminarJornada(token, idSeleccion);
       await finalizarEliminacion();
       return;
     } catch (err) {
@@ -396,7 +487,7 @@ export function PanelJornadas({
       if (!forzar) return;
 
       try {
-        await eliminarJornada(token, jornadaSeleccionadaId, true);
+        await eliminarJornada(token, idSeleccion, true);
         await finalizarEliminacion();
       } catch (err2) {
         const mensaje =
@@ -463,41 +554,99 @@ export function PanelJornadas({
         </section>
       ) : (
         <>
-        {jornadas.length ? (
+        {totalJornadasProyecto > 0 ? (
           <BarraFiltrosJornadas
             filtros={filtros}
-            onCambiar={setFiltros}
+            onCambiar={cambiarFiltros}
             plan={plan}
             proyecto={proyecto}
-            total={jornadas.length}
-            visibles={jornadasFiltradas.length}
+            resumen={lista.resumen}
+            total={lista.total}
+            cargando={lista.cargando}
             puedeDescargar={puedeDescargar}
             descargando={zip.activo}
             onDescargar={() => void descargarFiltradas()}
           />
         ) : null}
+        {lista.error ? <Alerta mensaje={lista.error} /> : null}
         <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-          <aside className="rounded-2xl border border-ruralia-teal-border bg-white p-4">
-            <h3 className="mb-3 font-semibold text-zinc-900">Jornadas</h3>
-            {jornadas.length && !jornadasFiltradas.length ? (
+          <aside className="self-start rounded-2xl border border-ruralia-teal-border bg-white p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-zinc-900">Jornadas</h3>
+              {!lista.cargando && lista.total > 0 ? (
+                <span className="text-xs text-zinc-500">
+                  {jornadas.length} de {lista.total}
+                </span>
+              ) : null}
+            </div>
+            {lista.cargando ? (
+              <div className="space-y-2" aria-busy="true">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <div
+                    key={i}
+                    className="h-10 animate-pulse rounded-xl bg-zinc-100"
+                  />
+                ))}
+              </div>
+            ) : !jornadas.length ? (
               <div className="rounded-xl bg-zinc-50 p-3 text-sm text-zinc-600">
-                Ninguna jornada coincide con los filtros.
+                {totalJornadasProyecto === 0
+                  ? "El proyecto todavía no tiene jornadas."
+                  : "Ninguna jornada coincide con los filtros."}
+                {totalJornadasProyecto > 0 && (filtros.desde || filtros.hasta) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      cambiarFiltros({ ...filtros, desde: "", hasta: "" })
+                    }
+                    className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
+                  >
+                    Buscar en todo el periodo
+                  </button>
+                ) : null}
                 {hayFiltrosActivos(filtros) ? (
                   <button
                     type="button"
-                    onClick={() => setFiltros(FILTROS_JORNADAS_VACIOS)}
+                    onClick={() => cambiarFiltros(filtrosPorDefecto())}
                     className="mt-2 block font-semibold text-ruralia-teal-text hover:underline"
                   >
-                    Limpiar filtros
+                    Restablecer filtros
                   </button>
                 ) : null}
               </div>
             ) : (
-              <ArbolJornadas
-                jornadas={jornadasFiltradas}
-                jornadaSeleccionadaId={jornadaSeleccionadaId}
-                onSeleccionarJornada={seleccionarJornada}
-              />
+              <>
+                <ArbolJornadas
+                  jornadas={jornadas}
+                  jornadaSeleccionadaId={idSeleccion}
+                  onSeleccionarJornada={seleccionarJornada}
+                />
+                <div
+                  ref={centinelaRef}
+                  className="mt-3 flex justify-center border-t border-zinc-100 pt-3"
+                >
+                  {lista.cargandoMas ? (
+                    <span className="inline-flex items-center gap-2 text-sm font-medium text-ruralia-teal-text">
+                      <Loader2 className="h-4 w-4 animate-spin text-ruralia-teal" />
+                      Cargando más jornadas...
+                    </span>
+                  ) : lista.hayMas ? (
+                    <button
+                      type="button"
+                      onClick={() => void lista.cargarMas()}
+                      className="rounded-xl border border-ruralia-teal-border bg-white px-3 py-2 text-sm font-semibold text-ruralia-teal-text transition hover:bg-ruralia-teal-soft"
+                    >
+                      Cargar más ({jornadas.length} de {lista.total})
+                    </button>
+                  ) : (
+                    <span className="text-xs text-zinc-500">
+                      {lista.total === 1
+                        ? "Esta es la única jornada"
+                        : `Son todas: ${lista.total} jornadas`}
+                    </span>
+                  )}
+                </div>
+              </>
             )}
           </aside>
 
@@ -838,7 +987,7 @@ export function PanelJornadas({
                         token={token}
                         jornada={jornadaSeleccionada}
                         puedeEditar={puedeGestionar}
-                        onCambio={() => void onActualizar()}
+                        onCambio={() => void actualizar()}
                       />
                     ) : (
                       <ResultadosJornada

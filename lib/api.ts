@@ -1,5 +1,6 @@
 import { firebaseConfigurado, obtenerAuth } from "@/lib/firebase";
 import type {
+  ResumenJornadas,
   AnalisisVeredasPdet,
   CatalogoVeredasPdet,
   DestinoVinculo,
@@ -1261,10 +1262,23 @@ export async function descargarExcelSeguimientoDiarioProyecto(
   return respuesta.blob();
 }
 
+/** Filtros del listado de jornadas que entiende el backend. */
+export type FiltrosApiJornadas = {
+  proyectoId?: string;
+  actividadId?: string;
+  subactividadId?: string;
+  procesoId?: string;
+  /** Situaciones separadas por coma (ver SituacionJornada). */
+  situaciones?: string;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  usuarioId?: string;
+  busqueda?: string;
+};
+
 export async function listarJornadas(
   token: string,
-  params?: {
-    proyectoId?: string;
+  params?: FiltrosApiJornadas & {
     pagina?: number;
     limite?: number;
     /** Por defecto el backend devuelve solo EJECUCION. */
@@ -1273,6 +1287,28 @@ export async function listarJornadas(
 ): Promise<RespuestaPaginada<Jornada>> {
   return fetchConAuth<RespuestaPaginada<Jornada>>(
     `/jornadas${construirQuery(params)}`,
+    token,
+  );
+}
+
+/** Conteos por situación con los mismos filtros (ignora el de situación). */
+export async function obtenerResumenJornadas(
+  token: string,
+  params: FiltrosApiJornadas,
+): Promise<ResumenJornadas> {
+  return fetchConAuth<ResumenJornadas>(
+    `/jornadas/resumen${construirQuery({ ...params })}`,
+    token,
+  );
+}
+
+/** Ids de todas las jornadas filtradas (máximo 5000), para el ZIP. */
+export async function obtenerIdsJornadasFiltradas(
+  token: string,
+  params: FiltrosApiJornadas,
+): Promise<{ ids: string[]; total: number }> {
+  return fetchConAuth<{ ids: string[]; total: number }>(
+    `/jornadas/ids${construirQuery({ ...params })}`,
     token,
   );
 }

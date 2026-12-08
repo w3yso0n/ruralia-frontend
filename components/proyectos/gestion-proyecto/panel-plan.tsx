@@ -1,5 +1,6 @@
 "use client";
 
+import { ResumenJornadasSubactividad } from "@/components/proyectos/gestion-proyecto/resumen-jornadas-subactividad";
 import {
   createContext,
   useContext,
@@ -612,8 +613,15 @@ function DetalleSubactividad({
   migas: MigaPlan[];
   onNavegar: (sel: SeleccionPlan) => void;
 }) {
-  const { token, puedeGestionar, enviando, ejecutar, lineasProyecto, esAgricola } =
-    useEdicionPlan();
+  const {
+    token,
+    proyectoId,
+    puedeGestionar,
+    enviando,
+    ejecutar,
+    lineasProyecto,
+    esAgricola,
+  } = useEdicionPlan();
   const [nombre, setNombre] = useState(sub.nombre);
   const [objetivo, setObjetivo] = useState(sub.objetivo ?? "");
   const [linea, setLinea] = useState(sub.lineaProductiva?.nombre ?? "");
@@ -627,6 +635,13 @@ function DetalleSubactividad({
         tipo="subactividad"
         migas={migas}
         onSeleccionar={onNavegar}
+      />
+
+      <ResumenJornadasSubactividad
+        token={token}
+        proyectoId={proyectoId}
+        actividadId={actividadId}
+        subactividadId={sub.id}
       />
 
       <TarjetaSeccion titulo="Datos de la subactividad">

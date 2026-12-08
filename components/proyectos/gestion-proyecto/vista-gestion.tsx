@@ -27,7 +27,6 @@ import { useAuth } from "@/lib/auth-context";
 import { usePermisos } from "@/lib/use-permisos";
 import type {
   EstadoProyecto,
-  Jornada,
   PlanProyecto,
   Proyecto,
 } from "@/lib/types";
@@ -119,7 +118,9 @@ function VistaGestionProyectoCompleta({
   const [proyecto, setProyecto] = useState<Proyecto | null>(null);
   const [plan, setPlan] = useState<PlanProyecto | null>(null);
   const [versionResumen, setVersionResumen] = useState(0);
-  const [jornadas, setJornadas] = useState<Jornada[]>([]);
+  // La lista de jornadas la carga su pestaña con filtros; aquí solo se sabe
+  // si el proyecto tiene alguna.
+  const [totalJornadas, setTotalJornadas] = useState(0);
   const [jornadasCargadas, setJornadasCargadas] = useState(false);
   const cargaJornadasRef = useRef(0);
   const [cargando, setCargando] = useState(true);
@@ -166,12 +167,12 @@ function VistaGestionProyectoCompleta({
       // spinner para que el panel de jornadas no se desmonte.
       const cargaId = ++cargaJornadasRef.current;
       if (!silencioso) setJornadasCargadas(false);
-      void listarJornadas(token, { proyectoId, limite: 50 })
-        .then((jor) => jor.datos)
-        .catch(() => [] as Jornada[])
-        .then((datos) => {
+      void listarJornadas(token, { proyectoId, limite: 1 })
+        .then((jor) => jor.total)
+        .catch(() => 0)
+        .then((total) => {
           if (cargaId !== cargaJornadasRef.current) return;
-          setJornadas(datos);
+          setTotalJornadas(total);
           setJornadasCargadas(true);
         });
 
@@ -666,7 +667,7 @@ function VistaGestionProyectoCompleta({
           proyectoId={proyectoId}
           proyecto={proyecto}
           plan={plan}
-          jornadas={jornadas}
+          totalJornadasProyecto={totalJornadas}
           puedeGestionar={puedeGestionar && proyecto.estado === "ACTIVO"}
           onActualizar={recargar}
         />

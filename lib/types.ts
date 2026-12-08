@@ -628,6 +628,34 @@ export interface JornadaAsistente {
   orden: number;
 }
 
+/**
+ * Situación de una jornada: une estado operativo y revisión en categorías
+ * excluyentes (misma regla que el backend, utils/situacion-jornada.ts).
+ */
+export type SituacionJornada =
+  | "PLANIFICADA"
+  | "EN_CURSO"
+  | "EN_REVISION"
+  | "EN_CORRECCION"
+  | "APROBADA"
+  | "CANCELADA";
+
+export interface JornadaResumida {
+  id: string;
+  fecha: string;
+  nombre: string | null;
+}
+
+export interface ResumenJornadas {
+  /** Sin contar canceladas. */
+  total: number;
+  porSituacion: Record<SituacionJornada, number>;
+  planificadasVencidas: number;
+  agentes: number;
+  proxima: JornadaResumida | null;
+  ultimaAprobada: JornadaResumida | null;
+}
+
 export interface HermanoGrupoJornada {
   id: string;
   estado: EstadoJornada;
