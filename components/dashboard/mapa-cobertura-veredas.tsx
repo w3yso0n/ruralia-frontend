@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import {
@@ -147,6 +148,8 @@ export function MapaCoberturaVeredas({ veredas }: MapaCoberturaVeredasProps) {
                 </span>
                 <br />
                 <span style="font-size:11px;color:#666">${p.progresoPorcentaje}% · ${p.beneficiarios} benef.</span>
+                <br />
+                <a href="/proyectos/${p.proyectoId}?tab=territorio" style="font-size:11px;color:#2d524d;font-weight:600">Ver jornadas en el mapa del proyecto</a>
               </li>`;
             })
             .join("");
@@ -249,9 +252,13 @@ export function MapaCoberturaVeredas({ veredas }: MapaCoberturaVeredasProps) {
               className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-zinc-900">
+                <Link
+                  href={`/proyectos/${fila.proyectoId}?tab=territorio`}
+                  className="block truncate text-sm font-medium text-zinc-900 hover:text-ruralia-teal-text hover:underline"
+                  title="Ver las jornadas de este proyecto en su mapa"
+                >
                   {fila.nombre}
-                </p>
+                </Link>
                 <p className="mt-0.5 text-xs text-zinc-500">
                   {fila.vereda} · {fila.municipio}, {fila.departamento}
                 </p>

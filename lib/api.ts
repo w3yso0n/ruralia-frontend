@@ -93,6 +93,13 @@ import type {
   MetricasCoordinador,
   PersonaCampo,
   ResumenCuotasMeses,
+  InformeMensual,
+  MetricaJornadas,
+  MetricaLineaProductiva,
+  MetricaTendenciaMes,
+  MetricaMetaRiesgo,
+  MetricaAvanceMensual,
+  MetricaTerritorio,
   ProductividadPersona,
   ProductividadUsuarioDetalle,
   UpsertAsignacionesMetaPayload,
@@ -1243,6 +1250,19 @@ export async function descargarExcelSeguimientoProyecto(
     );
   }
   return respuesta.blob();
+}
+
+/** Datos de las tablas del informe mensual (programado, ejecutado, avance). */
+export async function obtenerInformeMensual(
+  token: string,
+  proyectoId: string,
+  anio: number,
+  mes: number,
+): Promise<InformeMensual> {
+  return fetchConAuth<InformeMensual>(
+    `/reportes/proyecto/${proyectoId}/informe-mensual?anio=${anio}&mes=${mes}`,
+    token,
+  );
 }
 
 /** Excel Plan/Ejec diario de un mes (avances por jornada/día). */
@@ -3240,5 +3260,80 @@ export function importarVeredasPdet(
     "/territorios/veredas-pdet/importar",
     archivo,
     mapeo,
+  );
+}
+
+// ---------- Métricas ----------
+
+function paramsMetricas(f: {
+  proyectoId?: string;
+  desde?: string;
+  hasta?: string;
+}): string {
+  const p = new URLSearchParams();
+  if (f.proyectoId) p.set("proyectoId", f.proyectoId);
+  if (f.desde) p.set("desde", f.desde);
+  if (f.hasta) p.set("hasta", f.hasta);
+  const q = p.toString();
+  return q ? `?${q}` : "";
+}
+
+export type FiltroMetricasApi = {
+  proyectoId?: string;
+  desde?: string;
+  hasta?: string;
+};
+
+export function obtenerMetricaJornadas(token: string, f: FiltroMetricasApi) {
+  return fetchConAuth<MetricaJornadas>(
+    `/metricas/jornadas${paramsMetricas(f)}`,
+    token,
+  );
+}
+
+export function obtenerMetricaLineas(token: string, f: FiltroMetricasApi) {
+  return fetchConAuth<MetricaLineaProductiva[]>(
+    `/metricas/lineas-productivas${paramsMetricas(f)}`,
+    token,
+  );
+}
+
+export function obtenerMetricaTendencia(token: string, proyectoId?: string) {
+  return fetchConAuth<{ meses: MetricaTendenciaMes[] }>(
+    `/metricas/tendencia${paramsMetricas({ proyectoId })}`,
+    token,
+  );
+}
+
+export function obtenerMetasRiesgo(token: string, proyectoId?: string) {
+  return fetchConAuth<MetricaMetaRiesgo[]>(
+    `/metricas/metas-riesgo${paramsMetricas({ proyectoId })}`,
+    token,
+  );
+}
+
+export function obtenerAvanceMensual(
+  token: string,
+  proyectoId: string,
+  anio: number,
+  mes: number,
+) {
+  return fetchConAuth<MetricaAvanceMensual>(
+    `/metricas/proyectos/${proyectoId}/avance-mensual?anio=${anio}&mes=${mes}`,
+    token,
+  );
+}
+
+/** Sin proyectoId: todos los proyectos activos visibles (mapa del dashboard). */
+export function obtenerMetricaTerritorio(
+  token: string,
+  proyectoId: string | undefined,
+  f: { desde?: string; hasta?: string },
+) {
+  return fetchConAuth<MetricaTerritorio>(
+    proyectoId
+      ? `/metricas/proyectos/${proyectoId}/territorio${paramsMetricas(f)}`
+      : `/metricas/territorio${paramsMetricas(f)}`,
+    token,
   );
 }

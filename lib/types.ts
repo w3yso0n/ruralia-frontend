@@ -2157,3 +2157,126 @@ export interface TotalesImportacionPdet {
   sinCambios: number;
   errores: number;
 }
+
+/** Datos de las tablas del informe mensual del convenio. */
+export interface InformeMensual {
+  proyecto: { id: string; nombre: string };
+  anio: number;
+  mes: number;
+  filas: {
+    actividad: string;
+    subactividad: string;
+    proceso: string;
+    meta: string;
+    unidad: string;
+    metaTotal: number;
+    /** Programado en el mes (desglose mensual del Plan); null si no hay. */
+    planMes: number | null;
+    /** Aprobado en el mes. */
+    ejecutadoMes: number;
+    /** Aprobado desde el inicio hasta el fin del mes. */
+    ejecutadoAcumulado: number;
+  }[];
+  jornadasPorSituacion: Partial<Record<SituacionJornada, number>>;
+}
+
+// ---------- Métricas (dashboard y pestaña Métricas del proyecto) ----------
+
+export interface ConteoJornadasMetrica {
+  total: number;
+  /** Con trabajo de campo: todo menos planificadas. */
+  realizadas: number;
+  aprobadas: number;
+  enRevision: number;
+  /** Devueltas por el revisor y aún sin corregir. */
+  enCorreccion: number;
+  enCurso: number;
+  planificadas: number;
+}
+
+export interface MetricaJornadas {
+  periodo: { desde: string; hasta: string };
+  periodoAnterior: { desde: string; hasta: string };
+  actual: ConteoJornadasMetrica;
+  anterior: ConteoJornadasMetrica;
+  /** Por proyecto (dashboard general) o por subactividad (dentro de un proyecto). */
+  grupos: (ConteoJornadasMetrica & { id: string; nombre: string })[];
+}
+
+export interface MetricaLineaProductiva {
+  proyectoId: string;
+  proyecto: string;
+  linea: string;
+  total: number;
+  aprobadas: number;
+}
+
+export interface MetricaTendenciaMes {
+  anio: number;
+  mes: number;
+  planeado: number;
+  aprobado: number | null;
+  planeadoAcumulado: number;
+  aprobadoAcumulado: number | null;
+}
+
+export interface MetricaMetaRiesgo {
+  metaId: string;
+  meta: string;
+  proceso: string;
+  subactividad: string;
+  proyectoId: string;
+  proyecto: string;
+  unidad: string;
+  total: number;
+  lleva: number;
+  esperado: number | null;
+  ritmoMensual: number;
+  proyeccion: { anio: number; mes: number } | null;
+  cumpleATiempo: boolean | null;
+  finProyecto: string | null;
+  estado: "CUMPLIDA" | "EN_RIESGO" | "AL_DIA";
+  serie: {
+    anio: number;
+    mes: number;
+    real: number | null;
+    esperado: number | null;
+    proyectado: number | null;
+  }[];
+}
+
+export interface MetricaAvanceMensual {
+  anio: number;
+  mes: number;
+  anterior: { anio: number; mes: number };
+  filas: {
+    metaId: string;
+    subactividad: string;
+    proceso: string;
+    meta: string;
+    unidad: string;
+    total: number;
+    mes: number;
+    mesAnterior: number;
+    acumulado: number;
+    acumuladoAnterior: number;
+  }[];
+}
+
+export interface MetricaTerritorio {
+  total: number;
+  conUbicacion: number;
+  puntos: {
+    id: string;
+    latitud: number;
+    longitud: number;
+    situacion: SituacionJornada;
+    fecha: string;
+    tecnico: string | null;
+    beneficiario: string | null;
+    meta: string | null;
+    proyectoId: string;
+    proyecto: string;
+  }[];
+  porMunicipio: { municipio: string; total: number; aprobadas: number }[];
+}

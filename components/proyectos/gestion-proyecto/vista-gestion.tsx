@@ -8,6 +8,9 @@ import { Alerta, Spinner } from "@/components/ui/modal";
 import { CadenaAprobacionProyecto } from "@/components/proyectos/gestion-proyecto/cadena-aprobacion-proyecto";
 import { EquipoVinculos } from "@/components/proyectos/gestion-proyecto/equipo-vinculos";
 import { PanelExpediente } from "@/components/proyectos/gestion-proyecto/panel-expediente";
+import { PanelInforme } from "@/components/proyectos/gestion-proyecto/panel-informe";
+import { PanelMetricasProyecto } from "@/components/metricas/panel-metricas-proyecto";
+import { SeccionTerritorioJornadas } from "@/components/metricas/seccion-territorio-jornadas";
 import { PanelJornadas } from "@/components/proyectos/gestion-proyecto/panel-jornadas";
 import { PanelLineaBase } from "@/components/proyectos/gestion-proyecto/panel-linea-base";
 import { PanelPlan } from "@/components/proyectos/gestion-proyecto/panel-plan";
@@ -33,16 +36,19 @@ import type {
 
 type Tab =
   | "resumen"
+  | "metricas"
   | "territorio"
   | "linea-base"
   | "plan"
   | "jornadas"
   | "equipo"
   | "aprobaciones"
-  | "expediente";
+  | "expediente"
+  | "informe";
 
 const TABS_VALIDOS: Tab[] = [
   "resumen",
+  "metricas",
   "territorio",
   "linea-base",
   "plan",
@@ -50,6 +56,7 @@ const TABS_VALIDOS: Tab[] = [
   "equipo",
   "aprobaciones",
   "expediente",
+  "informe",
 ];
 
 const ETIQUETA_ESTADO: Record<EstadoProyecto, string> = {
@@ -266,6 +273,7 @@ function VistaGestionProyectoCompleta({
   const puedeConfigurarAprobaciones = puede("proyectos.configurar_aprobaciones");
   const tabs: { id: Tab; etiqueta: string }[] = [
     { id: "resumen", etiqueta: "Resumen" },
+    { id: "metricas", etiqueta: "Métricas" },
     { id: "territorio", etiqueta: "Territorio" },
     ...(puede("linea_base.ver")
       ? [{ id: "linea-base" as const, etiqueta: "Línea base" }]
@@ -277,6 +285,7 @@ function VistaGestionProyectoCompleta({
       ? [{ id: "aprobaciones" as const, etiqueta: "Aprobaciones" }]
       : []),
     { id: "expediente", etiqueta: "Expediente" },
+    { id: "informe", etiqueta: "Informe" },
   ];
 
   if (cargando) return <Spinner />;
@@ -630,14 +639,32 @@ function VistaGestionProyectoCompleta({
         </div>
       ) : null}
 
-      {tab === "territorio" ? (
-        <PanelTerritorio
-          token={token}
+      {tab === "metricas" ? (
+        <PanelMetricasProyecto
           proyectoId={proyectoId}
-          proyecto={proyecto}
-          puedeGestionar={puedeGestionar}
-          onIrAEquipo={() => cambiarTab("equipo")}
+          tipoProyecto={proyecto.tipo}
         />
+      ) : null}
+
+      {tab === "territorio" ? (
+        <div className="space-y-8">
+          <SeccionTerritorioJornadas proyectoId={proyectoId} />
+          <div>
+            <h3 className="mb-1 text-lg font-semibold text-zinc-900">
+              Configuración del territorio
+            </h3>
+            <p className="mb-4 text-xs text-zinc-500">
+              Zonas, municipios y veredas donde trabaja el proyecto.
+            </p>
+            <PanelTerritorio
+              token={token}
+              proyectoId={proyectoId}
+              proyecto={proyecto}
+              puedeGestionar={puedeGestionar}
+              onIrAEquipo={() => cambiarTab("equipo")}
+            />
+          </div>
+        </div>
       ) : null}
 
       {tab === "linea-base" && puede("linea_base.ver") ? (
@@ -712,6 +739,10 @@ function VistaGestionProyectoCompleta({
           plan={plan}
           puedeGestionar={puede("documentos_externos.crear")}
         />
+      ) : null}
+
+      {tab === "informe" ? (
+        <PanelInforme token={token} proyectoId={proyectoId} />
       ) : null}
     </>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMetrica } from "@/components/metricas/use-metrica";
+import { obtenerMetasRiesgo } from "@/lib/api";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Plus } from "lucide-react";
@@ -159,15 +161,14 @@ export function ResumenProyecto({
             )}
           </p>
         </TarjetaIndicador>
-        <TarjetaIndicador
-          etiqueta="Actividades completadas"
-          valor={`${numero(datos.actividades.completadas)} / ${numero(datos.actividades.total)}`}
-        >
+        {/* Antes "Actividades completadas": casi nunca llegaba a 100% porque
+            todo avanza en paralelo. Ahora, cuántas metas van atrasadas. */}
+        <TarjetaMetasRiesgo proyectoId={proyectoId}>
           <p className="mt-1 text-[13px] text-zinc-500">
             {formatearFecha(datos.fechas.inicio)} –{" "}
             {formatearFecha(datos.fechas.fin)}
           </p>
-        </TarjetaIndicador>
+        </TarjetaMetasRiesgo>
       </div>
 
       <TarjetaResumenJornadas
@@ -569,5 +570,32 @@ function EsqueletoResumen() {
         </div>
       </div>
     </div>
+  );
+}
+
+function TarjetaMetasRiesgo({
+  proyectoId,
+  children,
+}: {
+  proyectoId: string;
+  children?: React.ReactNode;
+}) {
+  const { datos } = useMetrica(`riesgo|${proyectoId}`, (token) =>
+    obtenerMetasRiesgo(token, proyectoId),
+  );
+  const enRiesgo = datos?.filter((m) => m.estado === "EN_RIESGO").length;
+  return (
+    <TarjetaIndicador
+      etiqueta="Metas en riesgo"
+      valor={datos ? `${numero(enRiesgo ?? 0)} / ${numero(datos.length)}` : "…"}
+    >
+      <Link
+        href="?tab=metricas"
+        className="mt-1 inline-block text-[13px] font-semibold text-ruralia-teal-text hover:underline"
+      >
+        Ver tendencia y proyección
+      </Link>
+      {children}
+    </TarjetaIndicador>
   );
 }

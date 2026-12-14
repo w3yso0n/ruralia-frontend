@@ -7,11 +7,18 @@ import { Download, FolderKanban, Settings2 } from "lucide-react";
 import { AccesoJornadas } from "@/components/dashboard/acceso-jornadas";
 import { FiltroDashboardProvider } from "@/components/dashboard/filtro-dashboard-context";
 import {
+  EtiquetaNuevo,
   ICONO_WIDGET,
   REGISTRO_WIDGETS,
+  WIDGETS_NUEVOS,
 } from "@/components/dashboard/registro-widgets";
 import { Alerta, Spinner } from "@/components/ui/modal";
 import { SelectorDesplegable } from "@/components/ui/selector-desplegable";
+import {
+  periodoMesActual,
+  type PeriodoMetricas,
+} from "@/components/metricas/periodo";
+import { SelectorPeriodo } from "@/components/metricas/selector-periodo";
 import {
   descargarPdfDashboard,
   listarProyectosFiltroDashboard,
@@ -61,6 +68,29 @@ const SECCION_WIDGET: Record<
     titulo: "Jornadas recientes",
     descripcion: "Actividad de campo registrada por técnicos",
   },
+  "grafica.jornadas_estado": {
+    titulo: "Jornadas por estado",
+    descripcion:
+      "Una barra por proyecto. Haz clic en el nombre para ver las métricas del proyecto.",
+  },
+  "grafica.lineas_productivas": {
+    titulo: "Jornadas por línea productiva",
+    descripcion: "Jornadas de ejecución del periodo, por cultivo",
+  },
+  "lista.metas_riesgo": {
+    titulo: "Metas en riesgo y proyección",
+    descripcion:
+      "Metas por debajo de lo que deberían llevar hoy y cuándo se cumplirían a este ritmo",
+  },
+  "mapa.jornadas": {
+    titulo: "Mapa de jornadas",
+    descripcion:
+      "Dónde se hicieron las jornadas del periodo. Clic en un punto para ver la jornada.",
+  },
+  "grafica.tendencia": {
+    titulo: "Tendencia: debería llevar contra lleva",
+    descripcion: "Acumulado mes a mes según el Plan, contra lo aprobado",
+  },
 };
 
 const SECCION_WIDGET_PROYECTO: Record<string, { titulo: string; descripcion?: string }> =
@@ -72,6 +102,10 @@ const SECCION_WIDGET_PROYECTO: Record<string, { titulo: string; descripcion?: st
     "tabla.proyectos_recientes": {
       titulo: "Proyecto seleccionado",
       descripcion: "Estado y avance del filtro actual",
+    },
+    "grafica.jornadas_estado": {
+      titulo: "Jornadas por estado",
+      descripcion: "Una barra por subactividad del proyecto",
     },
   };
 
@@ -111,12 +145,14 @@ function TarjetaSeccion({
   titulo,
   descripcion,
   icono: Icono,
+  nuevo,
   children,
   className = "",
 }: {
   titulo: string;
   descripcion?: string;
   icono?: React.ComponentType<{ className?: string }>;
+  nuevo?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -131,7 +167,10 @@ function TarjetaSeccion({
           </div>
         ) : null}
         <div>
-          <h3 className="text-lg font-semibold text-zinc-900">{titulo}</h3>
+          <h3 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-zinc-900">
+            {titulo}
+            {nuevo ? <EtiquetaNuevo /> : null}
+          </h3>
           {descripcion ? (
             <p className="mt-0.5 text-sm text-zinc-500">{descripcion}</p>
           ) : null}
@@ -164,6 +203,7 @@ function DashboardInicioCompleto() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proyectoId, setProyectoId] = useState("");
+  const [periodo, setPeriodo] = useState<PeriodoMetricas>(periodoMesActual);
   const [proyectos, setProyectos] = useState<ProyectoFiltroDashboard[]>([]);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
 
@@ -243,6 +283,7 @@ function DashboardInicioCompleto() {
       value={{
         proyectoId,
         nombreProyecto: proyectoSeleccionado?.nombre ?? null,
+        periodo,
       }}
     >
       <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -265,7 +306,7 @@ function DashboardInicioCompleto() {
         </div>
       </div>
 
-      <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-ruralia-teal-border bg-white p-4 shadow-sm sm:flex-row sm:items-end sm:gap-4">
+      <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-ruralia-teal-border bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
         <div className="min-w-0 flex-1 sm:max-w-md">
           <span className="mb-1.5 block text-sm font-medium text-zinc-700">
             Proyecto
@@ -284,6 +325,12 @@ function DashboardInicioCompleto() {
             mensajeSinOpciones="Sin proyectos para filtrar"
             icono={FolderKanban}
           />
+        </div>
+        <div className="min-w-0">
+          <span className="mb-1.5 block text-sm font-medium text-zinc-700">
+            Periodo
+          </span>
+          <SelectorPeriodo valor={periodo} onChange={setPeriodo} />
         </div>
         {puede("jornadas.ver") ? (
           <AccesoJornadas proyectoId={proyectoId} proyectos={proyectos} />
@@ -350,6 +397,7 @@ function DashboardInicioCompleto() {
                 titulo={seccion.titulo}
                 descripcion={seccion.descripcion}
                 icono={Icono}
+                nuevo={WIDGETS_NUEVOS.has(item.widgetClave)}
                 className={CLASE_TAMANO[item.tamano]}
               >
                 <Widget />

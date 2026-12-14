@@ -2,7 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, Map, Users } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  LineChart as IconoTendencia,
+  Map,
+  MapPinned,
+  Sparkles,
+  Sprout,
+  Users,
+} from "lucide-react";
+import { GraficaEstadoGrupos } from "@/components/metricas/grafica-estado-grupos";
+import { GraficaLineas } from "@/components/metricas/grafica-lineas";
+import { GraficaTendencia } from "@/components/metricas/grafica-tendencia";
+import { MetasRiesgo } from "@/components/metricas/metas-riesgo";
+import { MapaJornadasPeriodo } from "@/components/metricas/territorio-jornadas";
+import {
+  TarjetaJornadas,
+  type CampoTarjetaJornadas,
+} from "@/components/metricas/tarjetas-jornadas";
 import { useFiltroDashboard } from "@/components/dashboard/filtro-dashboard-context";
 import { ListaAgentesEficientes } from "@/components/evaluaciones/lista-agentes-eficientes";
 import { GraficaActividadMensual } from "@/components/dashboard/grafica-actividad-mensual";
@@ -260,7 +279,9 @@ function WidgetAgentesEficientes() {
           </Link>
         </>
       ) : (
-        <p className="text-sm text-zinc-500">Sin datos de eficiencia todavía.</p>
+        <p className="text-sm text-zinc-500">
+          Sin datos de eficiencia todavía.
+        </p>
       )}
     </EstadoCargaWidget>
   );
@@ -350,10 +371,107 @@ export const ICONO_WIDGET: Record<string, typeof Activity> = {
   "medidor.cumplimiento_operativo": Activity,
   "lista.agentes_eficientes": Users,
   "mapa.cobertura_veredas": Map,
+  "grafica.jornadas_estado": BarChart3,
+  "grafica.lineas_productivas": Sprout,
+  "lista.metas_riesgo": AlertTriangle,
+  "grafica.tendencia": IconoTendencia,
+  "mapa.jornadas": MapPinned,
 };
+
+/**
+ * Widgets agregados con el rediseño de métricas (diciembre 2026). Llevan la
+ * etiqueta "Nuevo" en el dashboard y en Configuración para distinguirlos.
+ */
+export const WIDGETS_NUEVOS = new Set([
+  "kpi.jornadas_realizadas",
+  "kpi.jornadas_aprobadas",
+  "kpi.jornadas_en_revision",
+  "kpi.jornadas_devueltas",
+  "grafica.jornadas_estado",
+  "grafica.lineas_productivas",
+  "lista.metas_riesgo",
+  "grafica.tendencia",
+  "mapa.jornadas",
+]);
+
+/** Etiqueta "Nuevo" para widgets recién agregados. */
+export function EtiquetaNuevo() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-ruralia-teal px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+      <Sparkles className="h-3 w-3" />
+      Nuevo
+    </span>
+  );
+}
+
+function WidgetTarjetaJornadas({ campo }: { campo: CampoTarjetaJornadas }) {
+  const { proyectoId, periodo } = useFiltroDashboard();
+  return (
+    <div className="relative h-full">
+      <span className="absolute right-3 top-3 z-10">
+        <EtiquetaNuevo />
+      </span>
+      <TarjetaJornadas
+        campo={campo}
+        periodo={periodo}
+        proyectoId={proyectoId || undefined}
+      />
+    </div>
+  );
+}
+
+function WidgetJornadasEstado() {
+  const { proyectoId, periodo } = useFiltroDashboard();
+  return (
+    <GraficaEstadoGrupos
+      periodo={periodo}
+      proyectoId={proyectoId || undefined}
+    />
+  );
+}
+
+function WidgetLineasProductivas() {
+  const { proyectoId, periodo } = useFiltroDashboard();
+  return (
+    <GraficaLineas periodo={periodo} proyectoId={proyectoId || undefined} />
+  );
+}
+
+function WidgetMetasRiesgo() {
+  const { proyectoId } = useFiltroDashboard();
+  return <MetasRiesgo proyectoId={proyectoId || undefined} limite={6} />;
+}
+
+function WidgetMapaJornadas() {
+  const { proyectoId, periodo } = useFiltroDashboard();
+  return (
+    <MapaJornadasPeriodo
+      periodo={periodo}
+      proyectoId={proyectoId || undefined}
+    />
+  );
+}
+
+function WidgetTendencia() {
+  const { proyectoId } = useFiltroDashboard();
+  return <GraficaTendencia proyectoId={proyectoId || undefined} />;
+}
 
 /** Registro clave del catálogo → componente autocontenido. */
 export const REGISTRO_WIDGETS: Record<string, React.ComponentType> = {
+  "kpi.jornadas_realizadas": () => <WidgetTarjetaJornadas campo="realizadas" />,
+  "kpi.jornadas_aprobadas": () => <WidgetTarjetaJornadas campo="aprobadas" />,
+  "kpi.jornadas_en_revision": () => (
+    <WidgetTarjetaJornadas campo="enRevision" />
+  ),
+  "kpi.jornadas_devueltas": () => (
+    <WidgetTarjetaJornadas campo="enCorreccion" />
+  ),
+  "grafica.jornadas_estado": WidgetJornadasEstado,
+  "grafica.lineas_productivas": WidgetLineasProductivas,
+  "lista.metas_riesgo": WidgetMetasRiesgo,
+  "grafica.tendencia": WidgetTendencia,
+  "mapa.jornadas": WidgetMapaJornadas,
   "kpi.proyectos_activos": () => <WidgetKpisResumen campo="proyectosActivos" />,
   "kpi.total_proyectos": () => <WidgetKpisResumen campo="totalProyectos" />,
   "kpi.jornadas_registradas": () => (

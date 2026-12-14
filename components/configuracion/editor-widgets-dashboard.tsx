@@ -19,7 +19,11 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Eye, GripVertical, Plus, Users, X } from "lucide-react";
-import { REGISTRO_WIDGETS } from "@/components/dashboard/registro-widgets";
+import {
+  EtiquetaNuevo,
+  REGISTRO_WIDGETS,
+  WIDGETS_NUEVOS,
+} from "@/components/dashboard/registro-widgets";
 import { SelectorDesplegable } from "@/components/ui/selector-desplegable";
 import type {
   CompatibilidadRolWidget,
@@ -174,6 +178,7 @@ function TarjetaWidgetOrdenable({
           <p className="truncate text-xs font-semibold text-zinc-700">
             {item.info?.titulo ?? item.widgetClave}
           </p>
+          {WIDGETS_NUEVOS.has(item.widgetClave) ? <EtiquetaNuevo /> : null}
         </div>
         <button
           type="button"
@@ -260,8 +265,9 @@ function TarjetaWidgetCatalogo({
           onClick={onAgregar}
           className="min-w-0 flex-1 text-left"
         >
-          <p className="truncate text-sm font-medium text-zinc-900">
-            {widget.titulo}
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-zinc-900">
+            <span className="truncate">{widget.titulo}</span>
+            {WIDGETS_NUEVOS.has(widget.clave) ? <EtiquetaNuevo /> : null}
           </p>
           <p className="mt-0.5 truncate text-xs text-zinc-500">
             {ETIQUETA_TIPO[widget.tipo] ?? widget.tipo}
