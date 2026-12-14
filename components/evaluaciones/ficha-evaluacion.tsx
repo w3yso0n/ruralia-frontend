@@ -1,22 +1,21 @@
 "use client";
 
 import {
-  AlertTriangle,
   ArrowLeft,
   CalendarCheck,
   Download,
-  MapPinned,
+  RotateCcw,
   Target,
   Users,
 } from "lucide-react";
 import {
-  AnilloIndice,
-  BadgeNivel,
+  BadgeEstadoCuota,
   BarraAvance,
   esCuotaTotal,
   estadoCuota,
   formatearNumero,
   MESES,
+  textoRitmo,
 } from "@/components/evaluaciones/indicadores-evaluacion";
 import { TarjetaIndicador } from "@/components/evaluaciones/vista-equipo";
 import { AvatarUsuario } from "@/components/ui/avatar-usuario";
@@ -37,7 +36,7 @@ export function FichaEvaluacion({
   onIrACuotas,
 }: {
   detalle: ProductividadUsuarioDetalle | null;
-  /** Fila del equipo para el índice y las jornadas aprobadas; puede no existir. */
+  /** Fila del equipo para el estado general y las jornadas aprobadas; puede no existir. */
   resumen?: ProductividadPersona;
   anio: number;
   mes: number;
@@ -67,10 +66,24 @@ export function FichaEvaluacion({
   }
 
   const cuotas = detalle.asignaciones.filter((a) => a.cantidadAsignada > 0);
-  const cumplidas = cuotas.filter((a) => a.cumplimientoPorcentaje >= 100).length;
-  const mensualesAtrasadas = cuotas.filter(
-    (a) => !esCuotaTotal(a) && a.cumplimientoPorcentaje < 100,
+  const otrosMeses = detalle.cuotasEnOtrosMeses ?? [];
+  const hoy = new Date();
+  const esMesActual = anio === hoy.getFullYear() && mes === hoy.getMonth() + 1;
+  const atrasadas = cuotas.filter(
+    (a) =>
+      a.estado === "ATRASADA" ||
+      a.estado === "INCUMPLIDA" ||
+      a.estado === "SIN_EJECUCION",
   ).length;
+  const esperadoTotal = cuotas.some((a) => a.esperadoAlCorte != null)
+    ? cuotas.reduce((s, a) => s + (a.esperadoAlCorte ?? 0), 0)
+    : null;
+  const ritmoGeneral = textoRitmo({
+    ejecutado: detalle.totalEjecutado,
+    esperadoAlCorte: esperadoTotal,
+    esMesActual,
+  });
+  const devueltas = detalle.rechazosRevision ?? 0;
 
   return (
     <div>
@@ -88,13 +101,10 @@ export function FichaEvaluacion({
             {MESES[mes - 1]} {anio}
           </p>
         </div>
-        {resumen ? (
-          <div className="flex items-center gap-3">
-            <AnilloIndice valor={resumen.indiceEficiencia} tamano={64} />
-            <div>
-              <p className="text-xs text-zinc-500">Índice de eficiencia</p>
-              <BadgeNivel indice={resumen.indiceEficiencia} />
-            </div>
+        {resumen?.estadoCuotas ? (
+          <div className="text-right">
+            <p className="text-xs text-zinc-500">Cuotas del mes</p>
+            <BadgeEstadoCuota estado={resumen.estadoCuotas} />
           </div>
         ) : null}
         <button
@@ -111,18 +121,24 @@ export function FichaEvaluacion({
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <TarjetaIndicador
           icono={Target}
-          etiqueta="Cumplimiento de cuotas"
+          etiqueta="Lleva de su cuota"
           valor={
-            cuotas.length ? `${formatearNumero(detalle.cumplimientoPromedio)}%` : "—"
+            cuotas.length
+              ? `${formatearNumero(detalle.totalEjecutado)} de ${formatearNumero(detalle.totalAsignado)}`
+              : "—"
           }
           detalle={
             cuotas.length
-              ? `${cumplidas} de ${cuotas.length} cumplidas`
+              ? (ritmoGeneral ?? "Sin fechas para calcular el ritmo")
               : "Sin cuotas en este periodo"
           }
         >
-          {cuotas.length ? (
-            <BarraAvance porcentaje={detalle.cumplimientoPromedio} />
+          {cuotas.length && detalle.totalAsignado > 0 ? (
+            <BarraAvance
+              porcentaje={
+                (detalle.totalEjecutado / detalle.totalAsignado) * 100
+              }
+            />
           ) : null}
         </TarjetaIndicador>
         <TarjetaIndicador
@@ -130,7 +146,9 @@ export function FichaEvaluacion({
           etiqueta="Jornadas"
           valor={String(detalle.conteoJornadas)}
           detalle={
-            resumen ? `${resumen.jornadasAprobadas} aprobadas` : undefined
+            resumen
+              ? `${resumen.jornadasAprobadas} aprobadas · ${resumen.jornadasEnRevision} en revisión`
+              : undefined
           }
         />
         <TarjetaIndicador
@@ -139,29 +157,24 @@ export function FichaEvaluacion({
           valor={formatearNumero(detalle.beneficiariosAtendidos)}
         />
         <TarjetaIndicador
-          icono={MapPinned}
-          etiqueta="Veredas"
-          valor={String(detalle.veredasCubiertas)}
+          icono={RotateCcw}
+          etiqueta="Devueltas a corrección"
+          valor={String(devueltas)}
+          detalle="Veces que le rechazaron una jornada"
         />
       </div>
-
-      {(detalle.rechazosRevision ?? 0) > 0 ? (
-        <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          {detalle.rechazosRevision} rechazo
-          {detalle.rechazosRevision === 1 ? "" : "s"} en revisión este mes.
-        </p>
-      ) : null}
 
       <section className="rounded-2xl border border-ruralia-teal-border bg-white p-5">
         <div className="mb-4">
           <h3 className="font-semibold text-zinc-900">Avance por meta</h3>
           <p className="text-xs text-zinc-500">
             {cuotas.length === 0
-              ? "No tiene cuotas personales en este periodo."
-              : mensualesAtrasadas > 0
-                ? `${mensualesAtrasadas} cuota${mensualesAtrasadas === 1 ? "" : "s"} del mes por debajo de lo planeado.`
-                : "Las cuotas totales se miden con lo acumulado hasta el fin del mes."}
+              ? otrosMeses.length
+                ? `No tiene cuota en ${MESES[mes - 1].toLowerCase()}; abajo, las metas donde sí tiene en otros meses.`
+                : "No tiene cuotas personales en este periodo."
+              : atrasadas > 0
+                ? `${atrasadas} cuota${atrasadas === 1 ? "" : "s"} por debajo de lo que debería llevar.`
+                : "Va al día con sus cuotas."}
           </p>
         </div>
 
@@ -195,7 +208,7 @@ export function FichaEvaluacion({
                       </span>
                       <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600">
                         {esCuotaTotal(a)
-                          ? "Cuota total"
+                          ? "Cuota de todo el proyecto"
                           : `Cuota de ${MESES[(a.mes ?? 1) - 1].toLowerCase()}`}
                       </span>
                     </span>
@@ -213,12 +226,48 @@ export function FichaEvaluacion({
                     </span>{" "}
                     de {formatearNumero(a.cantidadAsignada)} {a.unidadMedida} (
                     {formatearNumero(a.cumplimientoPorcentaje)}%)
+                    {a.enRevision > 0 ? ` · ${a.enRevision} en revisión` : ""}
+                    {(() => {
+                      const ritmo =
+                        a.estado === "AL_DIA" || a.estado === "ATRASADA"
+                          ? textoRitmo({
+                              ejecutado: a.ejecutado,
+                              esperadoAlCorte: a.esperadoAlCorte,
+                              esMesActual,
+                            })
+                          : null;
+                      return ritmo ? ` · ${ritmo}` : null;
+                    })()}
                   </p>
                 </li>
               );
             })}
           </ul>
         )}
+
+        {otrosMeses.length ? (
+          <ul className="mt-4 space-y-2 border-t border-zinc-100 pt-4">
+            {otrosMeses.map((o) => (
+              <li
+                key={o.metaId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2"
+              >
+                <span className="text-sm font-medium text-zinc-500">
+                  {o.metaNombre}
+                </span>
+                <span className="text-xs text-zinc-500">
+                  Sin cuota en {MESES[mes - 1].toLowerCase()} ·{" "}
+                  {o.meses
+                    .map(
+                      (m) =>
+                        `${MESES[m.mes - 1].toLowerCase()}${m.anio !== anio ? ` ${m.anio}` : ""}: ${m.cantidad}`,
+                    )
+                    .join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
     </div>
   );

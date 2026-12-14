@@ -11,6 +11,7 @@ import {
 import { FichaEvaluacion } from "@/components/evaluaciones/ficha-evaluacion";
 import { MESES } from "@/components/evaluaciones/indicadores-evaluacion";
 import { PanelAsignaciones } from "@/components/evaluaciones/panel-asignaciones";
+import { VistaCoordinacion } from "@/components/evaluaciones/vista-coordinacion";
 import { VistaEquipo } from "@/components/evaluaciones/vista-equipo";
 import { Alerta, Spinner } from "@/components/ui/modal";
 import { SelectorDesplegable } from "@/components/ui/selector-desplegable";
@@ -19,6 +20,7 @@ import {
   descargarPdfFichaUsuario,
   listarProyectos,
   obtenerCumplimientoEquipoDashboard,
+  obtenerMetricasCoordinacion,
   obtenerPlanProyecto,
   obtenerProductividadProyecto,
   obtenerProductividadUsuario,
@@ -27,17 +29,19 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { usePermisos } from "@/lib/use-permisos";
 import type {
+  MetricasCoordinador,
   PlanProyecto,
   ProductividadPersona,
   ProductividadUsuarioDetalle,
   Proyecto,
 } from "@/lib/types";
 
-type TabEval = "equipo" | "cuotas";
+type TabEval = "equipo" | "coordinacion" | "cuotas";
 
 function tabDesdeUrl(valor: string | null): TabEval {
   // "asignaciones" se mantiene por los enlaces existentes (vista de gestión del proyecto).
-  return valor === "cuotas" || valor === "asignaciones" ? "cuotas" : "equipo";
+  if (valor === "cuotas" || valor === "asignaciones") return "cuotas";
+  return valor === "coordinacion" ? "coordinacion" : "equipo";
 }
 
 function descargarBlob(blob: Blob, nombre: string) {
@@ -66,6 +70,9 @@ export function PanelEvaluaciones() {
 
   const [proyectos, setProyectos] = useState<Proyecto[]>([]);
   const [equipo, setEquipo] = useState<ProductividadPersona[]>([]);
+  const [coordinadores, setCoordinadores] = useState<MetricasCoordinador[]>(
+    [],
+  );
   const [detalle, setDetalle] = useState<ProductividadUsuarioDetalle | null>(
     null,
   );
@@ -117,6 +124,37 @@ export function PanelEvaluaciones() {
       }
     }
     void cargarEquipo(token);
+    return () => {
+      cancelado = true;
+    };
+  }, [token, tab, anio, mes, proyectoId]);
+
+  useEffect(() => {
+    if (!token || tab !== "coordinacion") return;
+    let cancelado = false;
+    async function cargarCoordinacion(tk: string) {
+      setCargando(true);
+      setError(null);
+      try {
+        const datos = await obtenerMetricasCoordinacion(tk, {
+          proyectoId: proyectoId || undefined,
+          anio,
+          mes,
+        });
+        if (!cancelado) setCoordinadores(datos);
+      } catch (err) {
+        if (!cancelado) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Error al cargar la coordinación",
+          );
+        }
+      } finally {
+        if (!cancelado) setCargando(false);
+      }
+    }
+    void cargarCoordinacion(token);
     return () => {
       cancelado = true;
     };
@@ -209,7 +247,8 @@ export function PanelEvaluaciones() {
   }
 
   const tabs: { id: TabEval; etiqueta: string }[] = [
-    { id: "equipo", etiqueta: "Equipo" },
+    { id: "equipo", etiqueta: "Equipo de campo" },
+    { id: "coordinacion", etiqueta: "Coordinación" },
     { id: "cuotas", etiqueta: "Cuotas por meta" },
   ];
 
@@ -218,7 +257,8 @@ export function PanelEvaluaciones() {
       <div className="mb-6">
         <h2 className="text-2xl font-semibold text-zinc-900">Evaluaciones</h2>
         <p className="mt-1 text-zinc-600">
-          Desempeño mensual del equipo de campo frente a sus cuotas.
+          Desempeño mensual: técnicos y socioempresariales frente a su cuota, y
+          el trabajo de coordinación.
         </p>
       </div>
 
@@ -243,7 +283,7 @@ export function PanelEvaluaciones() {
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        {tab === "equipo" ? (
+        {tab !== "cuotas" ? (
           <div className="flex items-center rounded-xl border border-zinc-200 bg-white">
             <button
               type="button"
@@ -275,7 +315,7 @@ export function PanelEvaluaciones() {
               setUsuarioId("");
             }}
             opciones={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))}
-            permitirVacio={tab === "equipo"}
+            permitirVacio={tab !== "cuotas"}
             etiquetaVacio="Todos los proyectos activos"
             placeholder={
               tab === "cuotas" ? "Selecciona un proyecto" : "Todos los proyectos activos"
@@ -317,9 +357,16 @@ export function PanelEvaluaciones() {
           <VistaEquipo
             personas={equipo}
             mostrarProyecto={!proyectoId}
+            esMesActual={esMesActual}
             onSeleccionar={setUsuarioId}
             onIrACuotas={puedeGestionar ? irACuotas : undefined}
           />
+        )
+      ) : tab === "coordinacion" ? (
+        cargando ? (
+          <Spinner />
+        ) : (
+          <VistaCoordinacion coordinadores={coordinadores} />
         )
       ) : !proyectoId ? (
         <div className="rounded-2xl border border-dashed border-ruralia-teal-border bg-white px-6 py-12 text-center text-sm text-zinc-600">

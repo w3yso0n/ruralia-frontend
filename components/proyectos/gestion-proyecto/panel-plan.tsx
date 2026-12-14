@@ -1077,7 +1077,7 @@ function DesgloseMensual({ meta }: { meta: MetaPlan }) {
         ) : null}
         {restante < 0 ? (
           <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
-            Excede la meta por {Math.abs(restante)}
+            Excede la meta por {Math.abs(restante)}: quita un mes y vuelve a agregarlo con menos
           </span>
         ) : null}
       </div>

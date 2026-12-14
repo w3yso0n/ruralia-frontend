@@ -10,7 +10,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { AsignacionMeta } from "@/lib/types";
+import type { AsignacionMeta, EstadoCuota } from "@/lib/types";
 
 export const MESES = [
   "Enero",
@@ -148,26 +148,73 @@ export function esCuotaTotal(a: Pick<AsignacionMeta, "anio" | "mes">) {
   return a.anio == null || a.mes == null;
 }
 
-/**
- * Estado de una cuota. Las cuotas totales del proyecto siguen "en curso"
- * hasta alcanzarse; las mensuales se juzgan contra su mes.
- */
-export function estadoCuota(a: AsignacionMeta): Nivel {
-  if (a.cumplimientoPorcentaje >= 100)
-    return {
-      texto: "Cumplida",
-      clase: "bg-ruralia-teal-soft text-ruralia-teal-text",
-      icono: CheckCircle2,
-    };
-  if (esCuotaTotal(a))
-    return { texto: "En curso", clase: "bg-zinc-100 text-zinc-700", icono: Clock };
-  if (a.ejecutado <= 0)
-    return { texto: "Sin avance", clase: "bg-red-50 text-red-700", icono: XCircle };
-  return {
-    texto: "Por debajo",
+const NIVEL_ESTADO_CUOTA: Record<EstadoCuota, Nivel> = {
+  CUMPLIDA: {
+    texto: "Cumplida",
+    clase: "bg-ruralia-teal-soft text-ruralia-teal-text",
+    icono: CheckCircle2,
+  },
+  AL_DIA: {
+    texto: "Al día",
+    clase: "bg-ruralia-teal-soft text-ruralia-teal-text",
+    icono: TrendingUp,
+  },
+  ATRASADA: {
+    texto: "Atrasada",
     clase: "bg-amber-50 text-amber-800",
     icono: AlertTriangle,
-  };
+  },
+  INCUMPLIDA: {
+    texto: "Incumplida",
+    clase: "bg-amber-50 text-amber-800",
+    icono: TrendingDown,
+  },
+  SIN_EJECUCION: {
+    texto: "Sin ejecución",
+    clase: "bg-red-50 text-red-700",
+    icono: XCircle,
+  },
+  EN_CURSO: { texto: "En curso", clase: "bg-zinc-100 text-zinc-700", icono: Clock },
+};
+
+/**
+ * Estado de una cuota. Lo calcula el backend: "Cumplida" solo si llegó a la
+ * cuota; mientras el periodo sigue abierto se compara con lo que debería
+ * llevar hoy (al día / atrasada).
+ */
+export function estadoCuota(a: Pick<AsignacionMeta, "estado">): Nivel {
+  return NIVEL_ESTADO_CUOTA[a.estado] ?? NIVEL_ESTADO_CUOTA.EN_CURSO;
+}
+
+export function BadgeEstadoCuota({ estado }: { estado: EstadoCuota }) {
+  const nivel = NIVEL_ESTADO_CUOTA[estado] ?? NIVEL_ESTADO_CUOTA.EN_CURSO;
+  const Icono = nivel.icono;
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${nivel.clase}`}
+    >
+      <Icono className="h-3 w-3" />
+      {nivel.texto}
+    </span>
+  );
+}
+
+/** "Debería llevar 12 hoy" o "faltan 3 para ir al día", según el caso. */
+export function textoRitmo({
+  ejecutado,
+  esperadoAlCorte,
+  esMesActual,
+}: {
+  ejecutado: number;
+  esperadoAlCorte: number | null;
+  esMesActual: boolean;
+}): string | null {
+  if (esperadoAlCorte == null) return null;
+  const cuando = esMesActual ? "hoy" : "al cierre";
+  const falta = esperadoAlCorte - ejecutado;
+  return falta > 0
+    ? `Debería llevar ${formatearNumero(esperadoAlCorte)} ${cuando} (le faltan ${formatearNumero(falta)})`
+    : `Debería llevar ${formatearNumero(esperadoAlCorte)} ${cuando}`;
 }
 
 export function formatearNumero(valor: number): string {

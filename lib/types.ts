@@ -1746,7 +1746,59 @@ export interface AsignacionMeta {
   cumplimientoPorcentaje: number;
   conteoJornadas: number;
   beneficiariosAtendidos: number;
+  /** Jornadas de la meta enviadas y esperando aprobación. */
+  enRevision: number;
+  /** Cuánto debería llevar a la fecha para cumplir a tiempo (null sin fechas). */
+  esperadoAlCorte: number | null;
+  estado: EstadoCuota;
   notas?: string | null;
+}
+
+/**
+ * CUMPLIDA: llegó a la cuota. AL_DIA / ATRASADA: periodo abierto, comparado con
+ * lo que debería llevar hoy. INCUMPLIDA / SIN_EJECUCION: el periodo terminó.
+ * EN_CURSO: cuota total de un proyecto sin fechas.
+ */
+export type EstadoCuota =
+  | "CUMPLIDA"
+  | "AL_DIA"
+  | "ATRASADA"
+  | "INCUMPLIDA"
+  | "SIN_EJECUCION"
+  | "EN_CURSO";
+
+export interface MetricasCoordinador {
+  usuarioId: string;
+  nombreCompleto: string;
+  rol: string;
+  jornadasAsignadas: number;
+  jornadasAprobadas: number;
+  jornadasDevueltas: number;
+}
+
+export interface PersonaCampo {
+  id: string;
+  nombreCompleto: string;
+  correo?: string;
+  rol: string;
+  /** Jornadas en la meta consultada. */
+  conteoJornadas: number;
+}
+
+/** Meta por meses donde la persona tiene cuota en otros meses, no en el consultado. */
+export interface CuotaOtrosMeses {
+  metaId: string;
+  metaNombre: string;
+  unidadMedida: string;
+  meses: { anio: number; mes: number; cantidad: number }[];
+}
+
+/** "Todo el proyecto" de una meta dividida por meses: suma de cuotas mensuales. */
+export interface ResumenCuotasMeses {
+  usuario: { id: string; nombreCompleto: string; correo?: string };
+  meses: { anio: number; mes: number; cantidad: number; ejecutado: number }[];
+  cantidadTotal: number;
+  ejecutado: number;
 }
 
 export interface SugerenciaReparto {
@@ -1767,6 +1819,8 @@ export interface ProductividadPersona {
   indiceEficiencia: number;
   conteoJornadas: number;
   jornadasAprobadas: number;
+  /** Enviadas y esperando aprobación. */
+  jornadasEnRevision: number;
   jornadasConEvidencia: number;
   formulariosEnviados: number;
   /** Veces rechazado en revisión (jornada / formulario-documento / evidencia). */
@@ -1775,6 +1829,22 @@ export interface ProductividadPersona {
   veredasCubiertas: number;
   promedioBeneficiariosPorJornada: number;
   ritmoEjecucion: number;
+  /** Suma de lo que debería llevar hoy en sus cuotas. */
+  esperadoAlCorte: number | null;
+  /** Peor estado entre sus cuotas; null sin cuotas. */
+  estadoCuotas: EstadoCuota | null;
+  /** MES: cuotas del mes; PROYECTO: para toda la vigencia; MIXTA: ambas. */
+  tipoCuotas: "MES" | "PROYECTO" | "MIXTA" | null;
+  /** Cada cuota evaluada en el periodo, con su meta. */
+  cuotas: {
+    metaNombre: string;
+    cantidad: number;
+    ejecutado: number;
+    enRevision: number;
+    esperadoAlCorte: number | null;
+    estado: EstadoCuota;
+    delMes: boolean;
+  }[];
   proyectoId?: string;
   proyectoNombre?: string;
 }
@@ -1789,6 +1859,8 @@ export interface ProductividadUsuarioDetalle {
   beneficiariosAtendidos: number;
   veredasCubiertas: number;
   rechazosRevision: number;
+  /** Metas por mes con cuota en otros meses pero no en el consultado. */
+  cuotasEnOtrosMeses?: CuotaOtrosMeses[];
 }
 
 export interface UpsertAsignacionesMetaPayload {
@@ -1812,6 +1884,8 @@ export interface DesviacionMeta {
   cumplimientoPorcentaje: number;
   sinEjecucion: boolean;
   incumplida: boolean;
+  estado: EstadoCuota;
+  esperadoAlCorte: number | null;
 }
 
 export interface ResumenDesviaciones {

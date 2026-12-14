@@ -90,6 +90,9 @@ import type {
   CompatibilidadRolWidget,
   AsignacionMeta,
   SugerenciaReparto,
+  MetricasCoordinador,
+  PersonaCampo,
+  ResumenCuotasMeses,
   ProductividadPersona,
   ProductividadUsuarioDetalle,
   UpsertAsignacionesMetaPayload,
@@ -2054,6 +2057,29 @@ export async function guardarAsignacionesMeta(
   );
 }
 
+export async function obtenerResumenCuotasMeses(
+  token: string,
+  proyectoId: string,
+  metaId: string,
+): Promise<ResumenCuotasMeses[]> {
+  return fetchConAuth<ResumenCuotasMeses[]>(
+    `/evaluaciones/proyectos/${proyectoId}/metas/${metaId}/resumen-meses`,
+    token,
+  );
+}
+
+export async function eliminarAsignacionesMeta(
+  token: string,
+  proyectoId: string,
+  ids: string[],
+): Promise<{ eliminadas: number }> {
+  return fetchConAuth<{ eliminadas: number }>(
+    `/evaluaciones/proyectos/${proyectoId}/asignaciones/eliminar`,
+    token,
+    { method: "POST", body: JSON.stringify({ ids }) },
+  );
+}
+
 export async function sugerirRepartoMeta(
   token: string,
   proyectoId: string,
@@ -2064,6 +2090,36 @@ export async function sugerirRepartoMeta(
   if (metaPeriodoId) params.set("metaPeriodoId", metaPeriodoId);
   return fetchConAuth<SugerenciaReparto[]>(
     `/evaluaciones/proyectos/${proyectoId}/sugerir-reparto?${params}`,
+    token,
+  );
+}
+
+export async function obtenerPersonalCampo(
+  token: string,
+  proyectoId: string,
+  meta?: { metaId?: string; metaPeriodoId?: string },
+): Promise<PersonaCampo[]> {
+  const params = new URLSearchParams();
+  if (meta?.metaId) params.set("metaId", meta.metaId);
+  if (meta?.metaPeriodoId) params.set("metaPeriodoId", meta.metaPeriodoId);
+  const q = params.toString();
+  return fetchConAuth<PersonaCampo[]>(
+    `/evaluaciones/proyectos/${proyectoId}/personal-campo${q ? `?${q}` : ""}`,
+    token,
+  );
+}
+
+export async function obtenerMetricasCoordinacion(
+  token: string,
+  filtros: { proyectoId?: string; anio?: number; mes?: number },
+): Promise<MetricasCoordinador[]> {
+  const params = new URLSearchParams();
+  if (filtros.proyectoId) params.set("proyectoId", filtros.proyectoId);
+  if (filtros.anio != null) params.set("anio", String(filtros.anio));
+  if (filtros.mes != null) params.set("mes", String(filtros.mes));
+  const q = params.toString();
+  return fetchConAuth<MetricasCoordinador[]>(
+    `/evaluaciones/coordinacion${q ? `?${q}` : ""}`,
     token,
   );
 }
