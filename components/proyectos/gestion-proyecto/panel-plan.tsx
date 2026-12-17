@@ -443,8 +443,14 @@ function DetalleActividad({
   migas: MigaPlan[];
   onNavegar: (sel: SeleccionPlan) => void;
 }) {
-  const { token, puedeGestionar, enviando, ejecutar, lineasProyecto, esAgricola } =
-    useEdicionPlan();
+  const {
+    token,
+    puedeGestionar,
+    enviando,
+    ejecutar,
+    lineasProyecto,
+    esAgricola,
+  } = useEdicionPlan();
   const [nombre, setNombre] = useState(actividad.nombre);
   const [nuevaSub, setNuevaSub] = useState("");
   const [lineaNuevaSub, setLineaNuevaSub] = useState("");
@@ -509,8 +515,8 @@ function DetalleActividad({
           nombre: sub.nombre,
           extra:
             esAgricola && sub.lineaProductiva
-            ? `${sub.lineaProductiva.nombre} · ${sub.progresoPorcentaje}%`
-            : `${sub.progresoPorcentaje}%`,
+              ? `${sub.lineaProductiva.nombre} · ${sub.progresoPorcentaje}%`
+              : `${sub.progresoPorcentaje}%`,
           seleccion: {
             tipo: "subactividad",
             id: sub.id,
@@ -1077,7 +1083,8 @@ function DesgloseMensual({ meta }: { meta: MetaPlan }) {
         ) : null}
         {restante < 0 ? (
           <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
-            Excede la meta por {Math.abs(restante)}: quita un mes y vuelve a agregarlo con menos
+            Excede la meta por {Math.abs(restante)}: quita un mes y vuelve a
+            agregarlo con menos
           </span>
         ) : null}
       </div>
@@ -1331,6 +1338,95 @@ function DesgloseMensual({ meta }: { meta: MetaPlan }) {
   );
 }
 
+/** Saldos del convenio que solo usa la pestaña Informe. */
+function DatosInformeMeta({ meta }: { meta: MetaPlan }) {
+  const { token, puedeGestionar, enviando, ejecutar } = useEdicionPlan();
+  const [anterior, setAnterior] = useState(
+    meta.acumuladoAnterior?.toString() ?? "",
+  );
+  const [total, setTotal] = useState(meta.totalConvenio?.toString() ?? "");
+  const aNumero = (v: string) => (v.trim() === "" ? null : Number(v));
+  const valido = [anterior, total].every((v) => (aNumero(v) ?? 0) >= 0);
+  const claseInput =
+    "w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm hover:border-ruralia-teal-border focus:border-ruralia-teal focus:outline-none focus:ring-2 focus:ring-ruralia-teal/20 disabled:bg-zinc-50";
+
+  return (
+    <TarjetaSeccion
+      titulo="Datos para el informe"
+      descripcion="Solo se usan en la pestaña Informe. No cambian el avance del Plan ni las cuotas."
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valido) return;
+          void ejecutar(() =>
+            actualizarMeta(token, meta.id, {
+              acumuladoAnterior: aNumero(anterior),
+              totalConvenio: aNumero(total),
+            }),
+          );
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor={`anterior-${meta.id}`}
+              className="mb-1 block text-sm font-medium text-zinc-700"
+            >
+              Acumulado anterior
+            </label>
+            <input
+              id={`anterior-${meta.id}`}
+              type="number"
+              min={0}
+              step="any"
+              value={anterior}
+              onChange={(e) => setAnterior(e.target.value)}
+              disabled={!puedeGestionar}
+              placeholder="0"
+              className={claseInput}
+            />
+            <p className="mt-1 text-xs text-zinc-500">
+              Lo hecho antes de empezar a usar la plataforma.
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor={`convenio-${meta.id}`}
+              className="mb-1 block text-sm font-medium text-zinc-700"
+            >
+              Total del convenio
+            </label>
+            <input
+              id={`convenio-${meta.id}`}
+              type="number"
+              min={0}
+              step="any"
+              value={total}
+              onChange={(e) => setTotal(e.target.value)}
+              disabled={!puedeGestionar}
+              placeholder={String(meta.cantidadTotal)}
+              className={claseInput}
+            />
+            <p className="mt-1 text-xs text-zinc-500">
+              Vacío: se usa la cantidad total de la meta.
+            </p>
+          </div>
+        </div>
+        {puedeGestionar ? (
+          <button
+            type="submit"
+            disabled={enviando || !valido}
+            className="mt-3 rounded-xl bg-ruralia-teal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ruralia-teal-hover disabled:opacity-50"
+          >
+            Guardar
+          </button>
+        ) : null}
+      </form>
+    </TarjetaSeccion>
+  );
+}
+
 function DetalleMeta({
   meta,
   migas,
@@ -1450,6 +1546,8 @@ function DetalleMeta({
       </TarjetaSeccion>
 
       <DesgloseMensual meta={meta} />
+
+      <DatosInformeMeta meta={meta} />
     </div>
   );
 }

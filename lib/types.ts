@@ -494,6 +494,10 @@ export interface MetaPlan {
   nombre: string;
   unidadMedida: string;
   cantidadTotal: number;
+  /** Solo informe mensual: ejecutado antes de usar la plataforma. */
+  acumuladoAnterior: number | null;
+  /** Solo informe mensual: total del convenio; null usa cantidadTotal. */
+  totalConvenio: number | null;
   orden: number;
   estaActivo: boolean;
   ejecutadoTotal: number;
@@ -1223,6 +1227,8 @@ export interface CrearMetaPayload {
   nombre: string;
   unidadMedida: string;
   cantidadTotal: number;
+  acumuladoAnterior?: number | null;
+  totalConvenio?: number | null;
   orden?: number;
 }
 
@@ -2177,7 +2183,6 @@ export interface InformeMensual {
     /** Aprobado desde el inicio hasta el fin del mes. */
     ejecutadoAcumulado: number;
   }[];
-  jornadasPorSituacion: Partial<Record<SituacionJornada, number>>;
 }
 
 // ---------- Métricas (dashboard y pestaña Métricas del proyecto) ----------
@@ -2279,4 +2284,90 @@ export interface MetricaTerritorio {
     proyecto: string;
   }[];
   porMunicipio: { municipio: string; total: number; aprobadas: number }[];
+}
+
+// ---------- Datos del convenio para el informe mensual ----------
+
+export interface GeneralConvenio {
+  numero: string;
+  contratista: string;
+  direccion: string;
+  nit: string;
+  fechaSuscripcion: string;
+  objeto: string;
+  bpin: string;
+  lugar: string;
+  plazo: string;
+  fechaInicio: string;
+  modificatorios: { nombre: string; detalle: string }[];
+  fechaFin: string;
+  cdpNumero: string;
+  cdpFecha: string;
+  cdpValor: number | null;
+  rpNumero: string;
+  rpFecha: string;
+  rpValor: number | null;
+  valorInicial: number | null;
+  nombreAporte: string;
+  aporte: number | null;
+  nombreContrapartida: string;
+  contrapartida: number | null;
+  valorFinal: number | null;
+  suspensionNumero: string;
+  suspensionFecha: string;
+  suspensionPeriodo: string;
+  reinicio: string;
+}
+
+export interface PolizaConvenio {
+  tipo: "RESPONSABILIDAD" | "CUMPLIMIENTO";
+  compania: string;
+  numero: string;
+  anexo: string;
+  amparo: string;
+  valor: number | null;
+  desde: string;
+  hasta: string;
+}
+
+/** Fila de avance que no sale de jornadas (laboratorio, abono, insumos). */
+export interface FilaConvenio {
+  id: string;
+  subactividad: string;
+  nombre: string;
+  anterior: number | null;
+  total: number | null;
+}
+
+export interface DatosConvenio {
+  general: GeneralConvenio;
+  polizas: PolizaConvenio[];
+  municipios: {
+    nombre: string;
+    clasificacion: string;
+    latitud: string;
+    longitud: string;
+  }[];
+  desembolsos: { valor: number | null }[];
+  obligaciones: { id: string; texto: string }[];
+  filas: FilaConvenio[];
+}
+
+export interface DatosMesConvenio {
+  avanceFisico: number | null;
+  /** Cuántos desembolsos, en orden, van pagados a este mes. */
+  desembolsosPagados: number;
+  obligaciones: { id: string; actividades: string; soportes: string }[];
+  filas: { id: string; programado: number | null; ejecutado: number | null }[];
+}
+
+export interface InformeConvenio {
+  anio: number;
+  mes: number;
+  datos: DatosConvenio;
+  datosMes: DatosMesConvenio;
+  /** false: lo que llega es propuesta tomada del mes anterior. */
+  mesGuardado: boolean;
+  /** Ejecutado a mano en meses previos, por id de fila. */
+  ejecutadoPrevio: Record<string, number>;
 }

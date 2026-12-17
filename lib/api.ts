@@ -93,6 +93,9 @@ import type {
   MetricasCoordinador,
   PersonaCampo,
   ResumenCuotasMeses,
+  DatosConvenio,
+  DatosMesConvenio,
+  InformeConvenio,
   InformeMensual,
   MetricaJornadas,
   MetricaLineaProductiva,
@@ -1262,6 +1265,44 @@ export async function obtenerInformeMensual(
   return fetchConAuth<InformeMensual>(
     `/reportes/proyecto/${proyectoId}/informe-mensual?anio=${anio}&mes=${mes}`,
     token,
+  );
+}
+
+export async function obtenerInformeConvenio(
+  token: string,
+  proyectoId: string,
+  anio: number,
+  mes: number,
+): Promise<InformeConvenio> {
+  return fetchConAuth<InformeConvenio>(
+    `/reportes/proyecto/${proyectoId}/informe-convenio?anio=${anio}&mes=${mes}`,
+    token,
+  );
+}
+
+export async function guardarDatosConvenio(
+  token: string,
+  proyectoId: string,
+  datos: DatosConvenio,
+): Promise<void> {
+  await fetchConAuth(
+    `/reportes/proyecto/${proyectoId}/informe-convenio`,
+    token,
+    { method: "PUT", body: JSON.stringify(datos) },
+  );
+}
+
+export async function guardarDatosMesConvenio(
+  token: string,
+  proyectoId: string,
+  anio: number,
+  mes: number,
+  datos: DatosMesConvenio,
+): Promise<void> {
+  await fetchConAuth(
+    `/reportes/proyecto/${proyectoId}/informe-convenio/mes?anio=${anio}&mes=${mes}`,
+    token,
+    { method: "PUT", body: JSON.stringify(datos) },
   );
 }
 

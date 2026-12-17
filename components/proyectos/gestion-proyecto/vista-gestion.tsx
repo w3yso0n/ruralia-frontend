@@ -28,11 +28,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { usePermisos } from "@/lib/use-permisos";
-import type {
-  EstadoProyecto,
-  PlanProyecto,
-  Proyecto,
-} from "@/lib/types";
+import type { EstadoProyecto, PlanProyecto, Proyecto } from "@/lib/types";
 
 type Tab =
   | "resumen"
@@ -270,7 +266,9 @@ function VistaGestionProyectoCompleta({
     return () => clearInterval(intervalo);
   }, [tab, recargarAvancePlan]);
 
-  const puedeConfigurarAprobaciones = puede("proyectos.configurar_aprobaciones");
+  const puedeConfigurarAprobaciones = puede(
+    "proyectos.configurar_aprobaciones",
+  );
   const tabs: { id: Tab; etiqueta: string }[] = [
     { id: "resumen", etiqueta: "Resumen" },
     { id: "metricas", etiqueta: "Métricas" },
@@ -305,8 +303,7 @@ function VistaGestionProyectoCompleta({
   if (!proyecto || !token) return <Alerta mensaje="Proyecto no encontrado" />;
 
   const tieneContraparte = !!(
-    (proyecto.conteoBeneficiarios ?? proyecto.beneficiarios?.length ?? 0) >
-      0 ||
+    (proyecto.conteoBeneficiarios ?? proyecto.beneficiarios?.length ?? 0) > 0 ||
     proyecto.asociacionPrincipal ||
     proyecto.asociaciones?.[0]
   );
@@ -668,7 +665,11 @@ function VistaGestionProyectoCompleta({
       ) : null}
 
       {tab === "linea-base" && puede("linea_base.ver") ? (
-        <PanelLineaBase token={token} proyectoId={proyectoId} proyecto={proyecto} />
+        <PanelLineaBase
+          token={token}
+          proyectoId={proyectoId}
+          proyecto={proyecto}
+        />
       ) : null}
 
       {tab === "plan" ? (
@@ -742,7 +743,11 @@ function VistaGestionProyectoCompleta({
       ) : null}
 
       {tab === "informe" ? (
-        <PanelInforme token={token} proyectoId={proyectoId} />
+        <PanelInforme
+          token={token}
+          proyectoId={proyectoId}
+          puedeGestionar={puedeGestionar}
+        />
       ) : null}
     </>
   );
